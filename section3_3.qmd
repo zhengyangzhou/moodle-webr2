@@ -1,0 +1,130 @@
+---
+title: "Section 3.3 - Exploring Relationships Between Variables"
+filters:
+  - webr
+webr:
+  channel-type: post-message
+  packages: ["dplyr"]
+---
+
+```{webr-r}
+#| context: setup
+library(dplyr)
+drinking_data <- read.csv(
+  "https://raw.githubusercontent.com/zhengyangzhou/moodle-webr2/main/data/college_drinking_long.csv"
+)
+baseline <- filter(drinking_data, month == 0)
+followup <- filter(drinking_data, month == 6)
+pairs_data <- inner_join(
+  select(baseline, participant_id, before = drinks_per_day),
+  select(followup, participant_id, after = drinks_per_day),
+  by = "participant_id"
+)
+```
+
+## Compare a numeric outcome across groups
+
+How did mean drinks per day vary across treatment groups at six months? The page prepares both visits and the matched data automatically. Once WebR is ready, run any box independently.
+
+```{webr-r}
+followup |>
+  group_by(treatment) |>
+  summarise(n = n(),
+            avg = round(mean(drinks_per_day), 2),
+            spread = round(sd(drinks_per_day), 2),
+            .groups = "drop")
+```
+
+GMI averaged 3.45 drinks per day and PF averaged 4.04. Replace followup with baseline and rerun. Why might the starting values matter?
+
+## Compare two categorical variables
+
+Does the group with the highest average also have the highest percentage reporting any drinking? Use the treatment group as the denominator.
+
+```{webr-r}
+any_use <- ifelse(followup$drinks_per_day > 0, "Yes", "No")
+tab <- table(followup$treatment, any_use)
+tab
+round(100 * prop.table(tab, margin = 1), 1)
+```
+
+MI+PF had the highest percentage reporting any drinking (217 of 244, or 88.9%). PF had the highest mean. A Yes/No indicator cannot distinguish one drink from several.
+
+## Match the two visits
+
+Pair each baseline observation with the same student at six months. The select() expressions rename the outcome at each visit. The inner join keeps IDs present at both visits.
+
+```{webr-r}
+stopifnot(!anyDuplicated(baseline$participant_id),
+          !anyDuplicated(followup$participant_id))
+pairs_data <- inner_join(
+  select(baseline, participant_id, before = drinks_per_day),
+  select(followup, participant_id, after = drinks_per_day),
+  by = "participant_id"
+)
+nrow(pairs_data)
+head(pairs_data)
+```
+
+The match produces 1,094 pairs. Check a row by subtracting before from after. Matching by ID protects against changes in row order.
+
+## Describe change within students
+
+Define change as six months minus baseline. A negative value means a lower report at follow-up. Predict whether a decline in the mean requires every student to report less.
+
+```{webr-r}
+pairs_data |>
+  summarise(
+    baseline_mean = round(mean(before), 2),
+    followup_mean = round(mean(after), 2),
+    mean_change = round(mean(after - before), 2),
+    lower = sum(after < before),
+    same = sum(after == before),
+    higher = sum(after > before)
+  )
+```
+
+The mean change was −0.36 drinks per day. Compute it before rounding the individual means. Students with increases and decreases both contribute to this average.
+
+## Compare Pearson and Spearman correlations
+
+Do students with higher baseline values tend to report higher values at six months? Inspect the scatterplot and compare correlations. Larger circles represent more students at the same pair of values.
+
+```{webr-r}
+with(pairs_data, {
+  print(round(c(Pearson = cor(before, after),
+                Spearman = cor(before, after, method = "spearman")), 3))
+  counts <- table(before, after)
+  points_used <- which(counts > 0, arr.ind = TRUE)
+  plot(as.numeric(rownames(counts))[points_used[, 1]],
+       as.numeric(colnames(counts))[points_used[, 2]],
+       cex = 0.5 + sqrt(counts[points_used]) / 4,
+       pch = 19, col = "#16766D99",
+       xlab = "Baseline drinks per day",
+       ylab = "Six-month drinks per day",
+       main = "Reported drinking at two visits")
+  abline(0, 1, lty = 2)
+})
+```
+
+Pearson r is 0.656 and Spearman rho is 0.657. The upward pattern indicates a positive association. The dashed line marks equal values at both visits. Points below it represent decreases.
+
+## Try a different follow-up pattern
+
+Imagine that everyone reports exactly one more drink per day at follow-up. Predict the average change and correlation. Run the code, then replace 1 with 3.
+
+```{webr-r}
+before <- pairs_data$before
+hypothetical <- before + 1
+mean(hypothetical - before)
+cor(before, hypothetical)
+cor(before, hypothetical, method = "spearman")
+```
+
+Write one sentence about change and another about association in the actual data. Explain how a positive correlation can coexist with a lower follow-up mean.
+
+::: {.callout-tip collapse="true"}
+## Check your answer
+
+Adding the same constant to every value changes the mean by that constant and leaves both correlations at 1. In the actual data, students reported 0.36 fewer drinks per day on average at six months. Those with higher baseline values tended to report higher follow-up values (Pearson r = 0.656). These summaries alone cannot tell us what caused the change.
+:::
