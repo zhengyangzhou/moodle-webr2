@@ -1,0 +1,130 @@
+---
+title: "Section 2.3 - Grouping and Summarizing Data"
+filters:
+  - webr
+webr:
+  channel-type: post-message
+  packages: ["dplyr"]
+---
+
+## Load dplyr and the Dataset
+
+Run this first box once each time you open the page. Then run the remaining boxes in order. Load `dplyr` and import the same college drinking dataset used in the previous sections.
+
+```{webr-r}
+library(dplyr)
+
+drinking_data <- read.csv(
+  "https://raw.githubusercontent.com/zhengyangzhou/moodle-webr2/main/data/college_drinking_long.csv"
+)
+
+head(drinking_data, 3)
+```
+
+## How many people are in the study?
+
+One row represents one participant at one visit. Predict which number will be larger, the number of rows or the number of participants.
+
+```{webr-r}
+drinking_data |>
+  summarise(
+    visits = n(),
+    people = n_distinct(participant_id)
+  )
+
+drinking_data |> count(month)
+```
+
+There are 2,188 visits from 1,094 people. Each person has a baseline record (month 0) and a follow-up record (month 6). Try count(month, treatment) to see how visits are distributed across groups.
+
+## Summarize one visit
+
+At six months, what was the average number of drinks per day? Use filter() from Section 2.2 before calculating the mean.
+
+```{webr-r}
+drinking_data |>
+  filter(month == 6) |>
+  summarise(
+    records = n(),
+    observed = sum(!is.na(drinks_per_day)),
+    avg = mean(drinks_per_day, na.rm = TRUE),
+    spread = sd(drinks_per_day, na.rm = TRUE)
+  )
+```
+
+summarise() returns one row for the entire filtered dataset. The mean describes the average. The standard deviation describes how much the values vary around that average. Change 6 to 0 to summarize baseline.
+
+## Compare treatment groups
+
+Keep the same visit and add group_by(treatment). How many rows do you expect now?
+
+```{webr-r}
+drinking_data |>
+  filter(month == 6) |>
+  group_by(treatment) |>
+  summarise(
+    records = n(),
+    avg = round(mean(drinks_per_day, na.rm = TRUE), 2),
+    spread = round(sd(drinks_per_day, na.rm = TRUE), 2),
+    .groups = "drop"
+  )
+```
+
+You should see four rows, one per treatment group. In PF, the mean was 4.04 drinks per day and the standard deviation was 3.23. These are descriptive summaries. The comparison alone cannot establish a treatment effect.
+
+## Check the denominator
+
+Try a small example with one missing response. How many people reported any drinking? How many answered the question?
+
+```{webr-r}
+x <- c(0, 2, NA, 4)
+x > 0
+mean(x > 0)
+mean(x > 0, na.rm = TRUE) * 100
+```
+
+R treats TRUE as 1 and FALSE as 0 when calculating a mean. Two of the three observed responses are positive (66.7%). Missing is different from zero. Replace NA with 0 and rerun to see the percentage fall to 50%.
+
+## Calculate percentages by group
+
+Use the Yes/No indicator from Section 2.2. Compare the number reporting any drinking with the number who provided a response.
+
+```{webr-r}
+drinking_data |>
+  filter(month == 6) |>
+  mutate(any_drinking = ifelse(drinks_per_day > 0, "Yes", "No")) |>
+  group_by(treatment) |>
+  summarise(
+    observed = sum(!is.na(any_drinking)),
+    yes = sum(any_drinking == "Yes", na.rm = TRUE),
+    pct = round(100 * yes / observed, 1),
+    .groups = "drop"
+  )
+```
+
+In PF, 213 of 246 participants (86.6%) reported any drinking at six months. This dataset has no missing drinking responses. If an entire group has no observed responses, its percentage is undefined.
+
+## Your turn: compare both visits
+
+The code below pools both visits within each treatment group. Edit group_by() to include month as a second grouping variable. Run it again and write one sentence describing the PF group.
+
+```{webr-r}
+by_visit <- drinking_data |>
+  group_by(treatment) |>
+  summarise(
+    records = n(),
+    avg = round(mean(drinks_per_day, na.rm = TRUE), 2),
+    .groups = "keep"
+  ) |>
+  ungroup()
+
+by_visit
+```
+
+After your edit, expect eight rows. The code keeps the grouping through summarise() and then removes it with ungroup(). Using .groups = "drop" inside summarise() accomplishes the same thing here.
+
+::: {.callout-tip collapse="true"}
+## Check your answer
+
+Use `group_by(treatment, month)`. Among the 246 participants in PF, mean drinks per day went from 4.22 at baseline to 4.04 at six months. The table describes a change over time. It does not tell us what caused the change.
+:::
