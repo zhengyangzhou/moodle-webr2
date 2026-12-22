@@ -7,9 +7,32 @@ webr:
   packages: ["dplyr"]
 ---
 
+```{webr-r}
+#| context: setup
+library(dplyr)
+raw_data <- read.csv(
+  "https://raw.githubusercontent.com/zhengyangzhou/moodle-webr2/main/data/college_drinking_long_dirty.csv"
+)
+coded <- raw_data |>
+  mutate(drinks = na_if(drinks_per_day, -999))
+checked <- coded |>
+  mutate(
+    treatment_clean = trimws(treatment),
+    treatment_clean = ifelse(tolower(treatment_clean) == "pf",
+                             "PF", treatment_clean),
+    review = case_when(
+      is.na(drinks) ~ "Missing",
+      drinks < 0 ~ "Impossible",
+      drinks > 30 ~ "Check source",
+      TRUE ~ "OK"
+    )
+  )
+cleaned <- checked |> distinct()
+```
+
 ## Inspect the teaching copy
 
-This copy of the college drinking data contains deliberate errors. The study expects one row per participant at months 0 and 6. Run all six boxes in order.
+This copy of the college drinking data contains deliberate errors. The study expects one row per participant at months 0 and 6. The page prepares the example data automatically. Once WebR is ready, you can run any box. If you edit a step, rerun the steps that use its results.
 
 ```{webr-r}
 library(dplyr)
