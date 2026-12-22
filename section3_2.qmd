@@ -1,0 +1,110 @@
+---
+title: "Section 3.2 - Describing Categorical Variables"
+filters:
+  - webr
+webr:
+  channel-type: post-message
+  packages: ["dplyr"]
+---
+
+```{webr-r}
+#| context: setup
+library(dplyr)
+drinking_data <- read.csv(
+  "https://raw.githubusercontent.com/zhengyangzhou/moodle-webr2/main/data/college_drinking_long.csv"
+)
+baseline <- filter(drinking_data, month == 0)
+tab <- table(baseline$treatment, baseline$first_year)
+```
+
+## Identify the categories
+
+Which groups are represented at baseline? The page prepares baseline and tab automatically. Once WebR is ready, run any box independently.
+
+```{webr-r}
+nrow(baseline)
+n_distinct(baseline$participant_id)
+unique(baseline$treatment)
+unique(baseline$first_year)
+```
+
+Each of the 1,094 students appears once. Treatment is nominal because the labels have no natural ranking. First-year status is binary because it has two categories.
+
+## Calculate frequencies and percentages
+
+How many students were in their first year? A frequency counts people. A proportion divides that count by the relevant total. Multiply by 100 for a percentage.
+
+```{webr-r}
+freq <- table(baseline$first_year, useNA = "ifany")
+freq
+round(100 * prop.table(freq), 1)
+
+baseline |>
+  count(first_year) |>
+  mutate(percent = round(100 * n / sum(n), 1))
+```
+
+Both approaches give 543 first-year students out of 1,094 (49.6%). Try replacing first_year with treatment in the dplyr pipeline.
+
+## Decide how to handle missing responses
+
+This small example is simulated. Two students answered Yes, one answered No, and one did not respond. Compare the percentage among respondents with the percentage of all four students known to have answered Yes.
+
+```{webr-r}
+status <- c("Yes", "Yes", "No", NA)
+table(status, useNA = "ifany")
+round(100 * prop.table(table(status)), 1)
+round(100 * prop.table(table(status, useNA = "ifany")), 1)
+```
+
+Among respondents, 2 of 3 answered Yes (66.7%). Among all four students, 2 of 4 answered Yes (50%). The missing response is still unknown. By default table() excludes missing values.
+
+## Build a two-way table
+
+Put treatment in the rows and first-year status in the columns. Locate the GMI and Yes cell. What do the row and column totals count?
+
+```{webr-r}
+tab <- table(baseline$treatment, baseline$first_year)
+addmargins(tab)
+tab["GMI", "Yes"]
+round(100 * prop.table(tab)["GMI", "Yes"], 1)
+```
+
+The cell contains 142 students. They make up 13.0% of the full sample. The GMI row contains 224 students, and the Yes column contains 543.
+
+## Compare row and column percentages
+
+What percentage of GMI students were first-year students? What percentage of first-year students were in GMI? Choose a denominator before running the code.
+
+```{webr-r}
+row_pct <- 100 * prop.table(tab, margin = 1)
+col_pct <- 100 * prop.table(tab, margin = 2)
+round(row_pct, 1)
+round(col_pct, 1)
+rowSums(row_pct)
+colSums(col_pct)
+```
+
+Within GMI, 142 of 224 students were in their first year (63.4%). Among first-year students, 142 of 543 were in GMI (26.2%). Check which direction sums to 100 before rounding.
+
+## Write two results sentences
+
+Use the PF group. Find the percentage of PF students in their first year and the percentage of first-year students in PF. Write a sentence for each before opening the answer.
+
+```{webr-r}
+group <- "PF"
+yes <- tab[group, "Yes"]
+group_n <- sum(tab[group, ])
+first_year_n <- sum(tab[, "Yes"])
+c(yes = yes, group_n = group_n, first_year_n = first_year_n)
+round(100 * yes / group_n, 1)
+round(100 * yes / first_year_n, 1)
+```
+
+Change PF to Ctrl and run again. Does the group with the most first-year students also have the highest percentage of first-year students within its group?
+
+::: {.callout-tip collapse="true"}
+## Check your answer
+
+At baseline, 137 of 246 PF students (55.7%) were in their first year. Among all 543 first-year students, 137 (25.2%) were in PF. Ctrl had the largest first-year count (155), while GMI had the highest within-group percentage (63.4%).
+:::
