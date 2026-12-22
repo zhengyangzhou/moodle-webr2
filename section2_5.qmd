@@ -1,0 +1,136 @@
+---
+title: "Section 2.5 - Data Quality Checks and Cleaning"
+filters:
+  - webr
+webr:
+  channel-type: post-message
+  packages: ["dplyr"]
+---
+
+## Inspect the teaching copy
+
+This copy of the college drinking data contains deliberate errors. The study expects one row per participant at months 0 and 6. Run all six boxes in order.
+
+```{webr-r}
+library(dplyr)
+raw_data <- read.csv(
+  "https://raw.githubusercontent.com/zhengyangzhou/moodle-webr2/main/data/college_drinking_long_dirty.csv"
+)
+dim(raw_data)
+n_distinct(raw_data$participant_id)
+colSums(is.na(raw_data))
+range(raw_data$drinks_per_day, na.rm = TRUE)
+```
+
+There are 2,189 rows for 1,094 people. One extra row overall does not tell you how many problems there are. Why is the minimum negative?
+
+## Distinguish missing responses from zero
+
+The teaching codebook defines -999 as no response. Zero means the participant reported no drinking. Count both before and after recoding.
+
+```{webr-r}
+coded <- raw_data |>
+  mutate(drinks = na_if(drinks_per_day, -999))
+
+coded |>
+  summarise(
+    missing_before = sum(is.na(drinks_per_day)),
+    missing_after = sum(is.na(drinks)),
+    pct_missing = 100 * mean(is.na(drinks)),
+    zeros = sum(drinks == 0, na.rm = TRUE)
+  )
+```
+
+Missing responses increase from one to two, and all 256 zeros remain. These are counts of records before duplicate review. Using na.rm = TRUE alone would leave -999 in the calculation.
+
+## Check ranges and labels
+
+Look at the treatment labels. For this exercise, the codebook confirms that lowercase pf with a trailing space means PF. Flag negative amounts and values above 30 for review.
+
+```{webr-r}
+coded |> count(treatment)
+checked <- coded |>
+  mutate(
+    treatment_clean = trimws(treatment),
+    treatment_clean = ifelse(tolower(treatment_clean) == "pf",
+                             "PF", treatment_clean),
+    review = case_when(
+      is.na(drinks) ~ "Missing",
+      drinks < 0 ~ "Impossible",
+      drinks > 30 ~ "Check source",
+      TRUE ~ "OK"
+    )
+  )
+checked |> count(treatment_clean)
+checked |> filter(review != "OK") |>
+  select(participant_id, month, drinks_per_day, drinks, review)
+```
+
+The value -2 is impossible for a count. The value 35 needs verification. The threshold of 30 is a classroom review rule, not a clinical cutoff. The original columns remain available.
+
+## Investigate repeated records
+
+Check exact copies first. For this exercise the extra identical row is a confirmed import error. Remove only that copy, then look for repeated participant and month pairs.
+
+```{webr-r}
+sum(duplicated(checked))
+cleaned <- checked |> distinct()
+
+conflicts <- cleaned |>
+  count(participant_id, month) |>
+  filter(n > 1)
+conflicts
+cleaned |>
+  semi_join(conflicts, by = c("participant_id", "month")) |>
+  select(participant_id, month, drinks_per_day)
+```
+
+Participant 208 has two different baseline reports, 7 and 8. The semi_join() step keeps rows whose ID and month appear in the conflict list. Keep both for review until the source is checked.
+
+## Validate the working copy
+
+Check the visit schedule separately from the total row count. Count distinct visits for each participant, then inspect any missing follow-up.
+
+```{webr-r}
+visits <- cleaned |>
+  group_by(participant_id) |>
+  summarise(
+    baseline = any(month == 0),
+    follow_up = any(month == 6),
+    .groups = "drop"
+  )
+visits |> filter(!baseline | !follow_up)
+cleaned |> count(review)
+nrow(cleaned)
+nrow(distinct(cleaned, participant_id, month))
+```
+
+There are 2,188 rows but only 2,187 unique participant-visit pairs. Participant 142 has no six-month row. The unresolved baseline conflict masks the absent visit in the total count.
+
+## Document decisions and save a review copy
+
+Record the confirmed corrections and outstanding questions separately. Run this example, then add a row documenting the missing visit and rerun it.
+
+```{webr-r}
+log_data <- data.frame(
+  issue = c("Missing code", "PF label", "Exact copy",
+            "Values -2 and 35", "ID 208 baseline"),
+  decision = c("Recode -999 to NA in drinks",
+               "Normalize the verified label",
+               "Remove one confirmed copy",
+               "Verify original reports",
+               "Resolve 7 versus 8")
+)
+log_data
+write.csv(cleaned, "drinking_review.csv", row.names = FALSE)
+write.csv(log_data, "cleaning_log.csv", row.names = FALSE)
+dim(read.csv("drinking_review.csv"))
+```
+
+The working copy has 2,188 rows and 12 columns. Add the missing visit to both vectors in the log. Keep this file for review until the outstanding issues are resolved. WebR stores files temporarily in the browser session.
+
+::: {.callout-tip collapse="true"}
+## Check your answer
+
+Add "ID 142 month 6" to issue and "Check whether follow-up occurred" to decision. An absent visit does not establish that the participant reported zero drinks. Keep the raw file unchanged.
+:::
