@@ -1,0 +1,155 @@
+---
+title: "Section 2.4 - Building an Analysis-Ready Dataset"
+filters:
+  - webr
+webr:
+  channel-type: post-message
+  packages: ["dplyr"]
+---
+
+## Start with the research question
+
+Among first-year students, how does average alcohol consumption at six months vary across treatment groups? Run each box in order. Start by examining two visits for the same person.
+
+```{webr-r}
+library(dplyr)
+drinking_data <- read.csv(
+  "https://raw.githubusercontent.com/zhengyangzhou/moodle-webr2/main/data/college_drinking_long.csv"
+)
+drinking_data |>
+  select(participant_id, month, first_year, treatment, drinks_per_day) |>
+  head(4)
+```
+
+Each source row represents a visit. Our final table should have one row per eligible participant, with the six-month outcome.
+
+## Define the analysis sample
+
+Apply both eligibility conditions. Before running the code, predict what would happen if you left out the month condition.
+
+```{webr-r}
+eligible <- drinking_data |>
+  filter(month == 6, first_year == "Yes")
+
+nrow(eligible)
+n_distinct(eligible$participant_id)
+```
+
+Both counts should equal 543. Without the month condition, each first-year participant would contribute two visits. Equal counts alone cannot tell you whether you selected the correct visit.
+
+## Create variables without losing the original values
+
+Use a small set of test values to check the boundaries before applying the rules to hundreds of rows. Where should exactly 3 belong?
+
+```{webr-r}
+data.frame(drinks_per_day = c(0, 1, 3, 4, NA)) |>
+  mutate(
+    any_drinking = ifelse(drinks_per_day > 0, "Yes", "No"),
+    drinking_level = case_when(
+      drinks_per_day == 0 ~ "None",
+      drinks_per_day > 0 & drinks_per_day <= 3 ~ "Lower",
+      drinks_per_day > 3 ~ "Higher"
+    )
+  )
+```
+
+Zero maps to None, 3 to Lower, and 4 to Higher. A missing response stays missing. These are practice categories. Keep the original number so you can still calculate a mean.
+
+## Build the complete pipeline
+
+Start from the original data so the steps can be rerun together. Keep the identifiers, eligibility variables, treatment, outcome, and two derived variables.
+
+```{webr-r}
+analysis_data <- drinking_data |>
+  filter(month == 6, first_year == "Yes") |>
+  mutate(
+    any_drinking = ifelse(drinks_per_day > 0, "Yes", "No"),
+    drinking_level = case_when(
+      drinks_per_day == 0 ~ "None",
+      drinks_per_day > 0 & drinks_per_day <= 3 ~ "Lower",
+      drinks_per_day > 3 ~ "Higher"
+    )
+  ) |>
+  select(participant_id, study_id, month, first_year, treatment,
+         drinks_per_day, any_drinking, drinking_level) |>
+  arrange(treatment, participant_id)
+
+head(analysis_data, 3)
+```
+
+The pipeline creates analysis_data and leaves drinking_data unchanged. Sorting makes records easier to inspect. It does not change eligibility.
+
+## Verify the dataset and answer the question
+
+Check the dimensions, column types, eligibility criteria, and recoding. Then create a separate summary table for the four treatment groups.
+
+```{webr-r}
+dim(analysis_data)
+glimpse(analysis_data)
+analysis_data |> count(month, first_year)
+analysis_data |> count(any_drinking, drinking_level)
+
+group_summary <- analysis_data |>
+  group_by(treatment) |>
+  summarise(
+    participants = n_distinct(participant_id),
+    avg_drinks = round(mean(drinks_per_day, na.rm = TRUE), 2),
+    .groups = "drop"
+  )
+group_summary
+```
+
+Expect 543 rows and 8 columns. The three combinations are No/None (76), Yes/Lower (193), and Yes/Higher (274). Mean drinks per day range from 3.31 in MI+PF to 4.02 in Ctrl. These descriptive differences alone cannot establish a treatment effect.
+
+## Save and reopen the participant data
+
+Export the participant rows and read them back. In WebR, the CSV lives in the temporary browser session. In desktop R, the same command saves it in your working directory. Use a distinct filename to preserve the raw data.
+
+```{webr-r}
+write.csv(analysis_data, "first_year_month6.csv", row.names = FALSE)
+saved_data <- read.csv("first_year_month6.csv")
+dim(saved_data)
+identical(names(saved_data), names(analysis_data))
+identical(saved_data$participant_id, analysis_data$participant_id)
+```
+
+Look for 543 rows, 8 columns, and two TRUE values. Setting row.names = FALSE avoids adding a column of row numbers. Keep your R script so you can recreate the file.
+
+## Independent practice
+
+Prepare a baseline dataset for students who were not in their first year. Change both eligibility conditions below, retain the same derived variables, and add a treatment summary. Compare your result with the answer after you try.
+
+```{webr-r}
+practice_data <- drinking_data |>
+  filter(month == 6, first_year == "Yes") |>
+  mutate(
+    any_drinking = ifelse(drinks_per_day > 0, "Yes", "No"),
+    drinking_level = case_when(
+      drinks_per_day == 0 ~ "None",
+      drinks_per_day > 0 & drinks_per_day <= 3 ~ "Lower",
+      drinks_per_day > 3 ~ "Higher"
+    )
+  ) |>
+  select(participant_id, study_id, month, first_year, treatment,
+         drinks_per_day, any_drinking, drinking_level) |>
+  arrange(treatment, participant_id)
+
+practice_data |> count(month, first_year)
+# Add group_by() and summarise() below.
+```
+
+Report the sample size and the mean for each treatment group. Explain why comparing this sample with the first-year six-month sample would not measure change in the same people.
+
+::: {.callout-tip collapse="true"}
+## Check your answer
+
+Use filter(month == 0, first_year == "No"). You should see 551 participants. The group counts and means are Ctrl (225, 4.02), GMI (82, 2.89), MI+PF (135, 5.55), and PF (109, 4.34). Both the people and the visit differ between the two samples.
+
+```r
+practice_data |>
+  group_by(treatment) |>
+  summarise(participants = n_distinct(participant_id),
+            avg_drinks = round(mean(drinks_per_day, na.rm = TRUE), 2),
+            .groups = "drop")
+```
+:::
