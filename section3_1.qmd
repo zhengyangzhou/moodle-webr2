@@ -1,0 +1,114 @@
+---
+title: "Section 3.1 - Describing Continuous Variables"
+filters:
+  - webr
+webr:
+  channel-type: post-message
+  packages: ["dplyr"]
+---
+
+```{webr-r}
+#| context: setup
+library(dplyr)
+drinking_data <- read.csv(
+  "https://raw.githubusercontent.com/zhengyangzhou/moodle-webr2/main/data/college_drinking_long.csv"
+)
+baseline <- filter(drinking_data, month == 0)
+x <- baseline$drinks_per_day
+```
+
+## Choose the observations
+
+How much alcohol did students report drinking at baseline? The page loads the original data automatically. Once WebR is ready, you can run any box independently.
+
+```{webr-r}
+baseline <- filter(drinking_data, month == 0)
+x <- baseline$drinks_per_day
+nrow(baseline)
+n_distinct(baseline$participant_id)
+sum(is.na(x))
+summary(x)
+```
+
+There are 1,094 baseline rows, 1,094 distinct participants and no missing outcomes. Zero is a valid observation. This file records whole numbers, so we use a discrete outcome to practice summaries that also apply to continuous measurements.
+
+## Find the center
+
+The mean divides the total by the number of observations. The median is the midpoint of the sorted values. Predict how the mean will change if you exclude zeros.
+
+```{webr-r}
+round(mean(x), 2)
+median(x)
+sum(x == 0)
+round(mean(x[x > 0]), 2)
+```
+
+The mean is 4.22 drinks per day and the median is 4. Excluding 109 zeros raises the mean to 4.68. That answers a different question about students who reported drinking.
+
+## Measure the spread
+
+The range gives the endpoints. The sample variance measures squared deviations from the mean. Its square root, the standard deviation, is in the original units.
+
+```{webr-r}
+range(x)
+diff(range(x))
+round(var(x), 2)
+round(sd(x), 2)
+round(sqrt(var(x)), 2)
+```
+
+Values run from 0 to 17. The sample variance is 7.75 in squared units. The SD is 2.78 drinks per day. An SD describes variation among students, not the precision of the mean.
+
+## Interpret quartiles and percentiles
+
+The 25th, 50th and 75th percentiles are Q1, the median and Q3. Compute the interquartile range by subtracting Q1 from Q3.
+
+```{webr-r}
+quantile(x, probs = c(0.25, 0.50, 0.75, 0.90))
+IQR(x)
+quantile(x, 0.75) - quantile(x, 0.25)
+```
+
+Q1 is 2 and Q3 is 6. The middle half spans 2 to 6 drinks per day, and the IQR is 4. Ties can put more than half the observations inside the inclusive interval.
+
+## Compare distribution shapes
+
+Compare a simulated symmetric example with the baseline observations. Bar heights show how many values fall in each interval. Look at the tails before comparing the mean and median.
+
+```{webr-r}
+symmetric <- rep(0:8, c(2, 6, 12, 18, 24, 18, 12, 6, 2))
+par(mfrow = c(2, 1), mar = c(3.5, 4, 2, 1))
+hist(symmetric, breaks = seq(-0.5, 8.5, 1),
+     main = "Symmetric example (simulated)",
+     xlab = "Value", ylab = "Count", col = "#5186AC")
+hist(x, breaks = seq(-0.5, 17.5, 1),
+     main = "Baseline drinking (course data)",
+     xlab = "Drinks per day", ylab = "Count", col = "#238477")
+par(mfrow = c(1, 1))
+```
+
+The simulated example is balanced around 4. The baseline data have a longer right tail. The mean and median are fairly close here, so looking at the shape adds information.
+
+## Test the effect of one extreme value
+
+In a small hypothetical sample, replace 6 with 30. Predict which statistics will change. Run the code and try another value. Then write a sentence summarizing the original baseline sample.
+
+```{webr-r}
+original <- c(2, 3, 4, 5, 6)
+changed <- c(2, 3, 4, 5, 30)
+describe <- function(z) {
+  c(mean = mean(z), SD = sd(z),
+    median = median(z), IQR = IQR(z))
+}
+round(rbind(original = describe(original),
+            changed = describe(changed),
+            baseline = describe(x)), 2)
+```
+
+The small-sample mean rises from 4 to 8.8 and the SD increases. The median stays at 4 and the IQR stays at 2. This illustration changes only the hypothetical values.
+
+::: {.callout-tip collapse="true"}
+## Example results paragraph
+
+At baseline, the 1,094 students reported a median of 4 drinks per day (Q1–Q3, 2–6). The distribution had a longer right tail. If the research question concerns the arithmetic average, report the mean of 4.22 drinks per day (SD 2.78).
+:::
