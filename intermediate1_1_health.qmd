@@ -1,0 +1,95 @@
+---
+title: "Section 1.1 – Foundations of Statistical Inference"
+filters:
+  - webr
+webr:
+  channel-type: post-message
+---
+
+Run each box in order. Use the simulated college health cohort. Wait for WebR to be ready, then run each box before opening its explanation. The reference mean of 10 points is hypothetical.
+
+## 1. From a sample to a population
+
+Load the data and check how many students contribute to the mean. Why do we select month 0 when the file contains two visits?
+
+```{webr-r}
+url <- paste0("https://raw.githubusercontent.com/",
+              "zhengyangzhou/moodle-webr2/main/",
+              "data/college_health_long.csv")
+d <- read.csv(url)
+b <- subset(d, month == 0)
+stopifnot(!anyDuplicated(b$participant_id))
+x <- na.omit(b$depression_score)
+n <- length(x)
+c(n = n, mean = mean(x), SD = sd(x))
+```
+
+<details><summary>Check your reasoning</summary>
+
+There are 1,000 baseline observations. The sample mean is 10.404 and the standard deviation is 4.45 points. Pooling both visits would count each student twice and mix two time points.
+
+</details>
+
+## 2. How precise is the mean?
+
+Predict what happens to the SE if the sample size quadruples and the SD stays the same. Then run the code.
+
+```{webr-r}
+se <- sd(x) / sqrt(n)
+c(current = se, four_times_n = sd(x) / sqrt(4 * n))
+```
+
+<details><summary>Check your reasoning</summary>
+
+The SE falls from 0.141 to 0.070. The mean becomes more precise even though individual observations remain just as variable.
+
+</details>
+
+## 3. What does a 95% confidence interval tell us?
+
+Calculate the interval. Does it include 10? Change 0.975 to 0.995 to see a 99% interval.
+
+```{webr-r}
+critical <- qt(0.975, df = n - 1)
+mean(x) + c(-1, 1) * critical * se
+```
+
+<details><summary>Check your reasoning</summary>
+
+The 95% CI is 10.13 to 10.68, excluding 10. The 99% interval is wider (10.04 to 10.77) but still excludes 10. Higher confidence requires a wider interval for the same data.
+
+</details>
+
+## 4. Test a hypothesis
+
+Run a two-sided one-sample t-test. Compare the p-value with 0.05 and check whether the decision agrees with the 95% CI.
+
+```{webr-r}
+fit <- t.test(x, mu = 10)
+fit
+mean(x) - 10
+fit$conf.int[1:2] - 10
+```
+
+<details><summary>Check your reasoning</summary>
+
+With t = 2.87, 999 degrees of freedom and p = 0.0042, we reject the null at α = 0.05. The difference is 0.404 points (95% CI 0.13 to 0.68). The p-value does not give the probability that the null hypothesis is true.
+
+</details>
+
+## 5. Is the difference large enough to matter?
+
+The team considers a difference of 1 point important. Does the 95% CI for the difference from 10 reach that threshold? Then test a reference mean of 10.3. What changes about the confidence interval for the population mean and the test conclusion?
+
+```{webr-r}
+other <- t.test(x, mu = 10.3)
+other$conf.int
+other$p.value
+```
+
+<details><summary>Check your reasoning</summary>
+
+The two-sided p-value is 0.460. The interval for the mean stays the same because the data are unchanged. It includes 10.3, so we fail to reject this null at 0.05. This does not establish equality. In research, choose the benchmark before looking at the data.
+
+</details>
+
