@@ -1,0 +1,94 @@
+---
+title: "Section 1.3 – Comparing Multiple Groups"
+filters:
+  - webr
+webr:
+  channel-type: post-message
+---
+
+Wait for WebR to be ready. Run the five boxes in order. Before each test, say which population means it compares.
+
+## 1. Compare four groups at one visit
+
+Which group has the lowest sample mean? Check how similar the group sizes and SDs are.
+
+```{webr-r}
+url <- paste0("https://raw.githubusercontent.com/",
+              "zhengyangzhou/moodle-webr2/main/",
+              "data/college_health_long.csv")
+d <- read.csv(url)
+f <- subset(d, month == 6)
+stopifnot(!anyDuplicated(f$participant_id))
+f$treatment <- factor(f$treatment,
+  levels = c("Ctrl", "GMI", "MI+PF", "PF"))
+with(f, tapply(depression_score, treatment,
+  function(x) c(n = length(x), mean = mean(x), sd = sd(x))))
+```
+
+<details><summary>Check your reasoning</summary>
+
+Each group has 250 students. Mean scores are 10.204 (Ctrl), 9.516 (GMI), 8.776 (MI+PF) and 9.608 (PF). SDs range from 4.13 to 4.49. MI+PF has the lowest observed mean. Sampling uncertainty matters when ranking groups.
+
+</details>
+
+## 2. Test the overall hypothesis
+
+Read the treatment and residual rows. What would you conclude at the 0.05 level?
+
+```{webr-r}
+fit <- aov(depression_score ~ treatment, data = f)
+summary(fit)
+```
+
+<details><summary>Check your reasoning</summary>
+
+F(3, 996) = 4.646, p = 0.00312. There is evidence that at least one population mean differs. The degrees of freedom are 4 − 1 and 1,000 − 4. This test alone cannot identify a specific pair.
+
+</details>
+
+## 3. Allow unequal variances
+
+Does the conclusion change when each group contributes its own variance estimate?
+
+```{webr-r}
+oneway.test(depression_score ~ treatment,
+            data = f, var.equal = FALSE)
+```
+
+<details><summary>Check your reasoning</summary>
+
+Welch’s ANOVA also gives p below 0.01. The denominator degrees of freedom are approximate and can be fractional. Agreement here does not prove the variances are equal.
+
+</details>
+
+## 4. Locate differences with Tukey intervals
+
+Count the pairs. Find MI+PF-Ctrl and read the subtraction from left to right. Which intervals exclude zero?
+
+```{webr-r}
+pairs_out <- TukeyHSD(fit)$treatment
+round(pairs_out, 4)
+pairs_out[pairs_out[, "p adj"] < 0.05, , drop = FALSE]
+```
+
+<details><summary>Check your reasoning</summary>
+
+Only MI+PF minus Ctrl excludes zero. The difference is −1.428 points with a simultaneous 95% interval from −2.417 to −0.439. The other five intervals include zero. Differences may still exist for those pairs.
+
+</details>
+
+## 5. Compare Welch tests with Holm adjustment
+
+Follow the unequal-variance approach. Find the MI+PF row and Ctrl column. How does its adjusted p-value compare with the single test in Section 1.2?
+
+```{webr-r}
+pw <- with(f, pairwise.t.test(depression_score, treatment,
+            pool.sd = FALSE, p.adjust.method = "holm"))
+round(pw$p.value, 5)
+```
+
+<details><summary>Check your reasoning</summary>
+
+The adjusted p-value is 0.00175, compared with 0.000292 for that pair alone. It is the smallest of six raw p-values, so Holm multiplies it by six. Only MI+PF versus Ctrl remains significant. Empty cells omit duplicate comparisons or self-comparisons.
+
+</details>
