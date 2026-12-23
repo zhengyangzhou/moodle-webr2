@@ -1,0 +1,137 @@
+---
+title: "Section 4.4 - Customizing and Communicating Data Visualizations"
+filters:
+  - webr
+webr:
+  channel-type: post-message
+  packages: ["ggplot2"]
+---
+
+```{webr-r}
+#| context: setup
+library(ggplot2)
+drinking_data <- read.csv(
+  "https://raw.githubusercontent.com/zhengyangzhou/moodle-webr2/main/data/college_drinking_long.csv"
+)
+baseline <- subset(drinking_data, month == 0)
+followup <- subset(drinking_data, month == 6)
+stopifnot(!anyDuplicated(baseline$participant_id),
+          !anyDuplicated(followup$participant_id))
+paired <- merge(baseline[c("participant_id", "treatment", "drinks_per_day")],
+                followup[c("participant_id", "drinks_per_day")],
+                by = "participant_id", suffixes = c("_0", "_6"))
+names(paired)[3:4] <- c("start", "six")
+paired$lower <- paired$six < paired$start
+rates <- aggregate(lower ~ treatment, paired, mean)
+rates$n <- as.integer(table(paired$treatment)[rates$treatment])
+rates$label <- sprintf("%.1f%%", 100 * rates$lower)
+bars <- ggplot(rates, aes(treatment, lower)) +
+  geom_col(fill = "#126762", width = 0.68)
+percent_axis <- scale_y_continuous(
+  limits = c(0, 0.6), breaks = seq(0, 0.6, 0.1),
+  labels = function(x) paste0(round(x * 100), "%"),
+  expand = expansion(mult = c(0, 0.03)))
+report_plot <- bars + percent_axis +
+  geom_text(aes(label = label), vjust = -0.5) +
+  labs(title = "Who reported fewer drinks per day?",
+       subtitle = "Six months compared with baseline",
+       x = "Treatment group", y = "Students reporting a decrease",
+       caption = "College drinking study | 1,094 matched students") +
+  theme_minimal(base_size = 12) +
+  theme(panel.grid.major.x = element_blank(),
+        panel.grid.minor = element_blank(),
+        plot.title = element_text(face = "bold"))
+```
+
+## Choose the denominator
+
+Run any box independently. The page pairs visits by student ID. Compare the number reporting a decrease with the size of each group.
+
+```{webr-r}
+with(paired, table(treatment, lower))
+paired$lower <- paired$six < paired$start
+rates <- aggregate(lower ~ treatment, paired, mean)
+print(rates)
+```
+
+TRUE means fewer drinks per day at six months. The mean of TRUE and FALSE gives the fraction reporting a decrease within each group.
+
+## Inspect a first draft
+
+Why use geom_col() for these four rows?
+
+```{webr-r}
+print(rates)
+ggplot(rates, aes(treatment, lower)) +
+  geom_col()
+```
+
+The height already exists in lower. The default geom_bar() would count one row per group. What would a reader need to know to interpret 0.395?
+
+## Write for the reader
+
+Run this plot, then edit the title. Keep the time comparison visible.
+
+```{webr-r}
+bars <- ggplot(rates, aes(treatment, lower)) +
+  geom_col(fill = "#126762", width = 0.68)
+bars +
+  labs(title = "Students reporting fewer drinks per day",
+       subtitle = "Six months compared with baseline",
+       x = "Treatment group", y = "Proportion of students")
+```
+
+The title names the outcome and the subtitle identifies the visits. The bars show how many students reported a decrease as a share of their group, regardless of the size of each decrease.
+
+## Show percentages directly
+
+The page prepares bars from the previous example automatically. Use a zero baseline and leave room above the labels.
+
+```{webr-r}
+percent_axis <- scale_y_continuous(
+  limits = c(0, 0.6), breaks = seq(0, 0.6, 0.1),
+  labels = function(x) paste0(round(x * 100), "%"),
+  expand = expansion(mult = c(0, 0.03)))
+bars + percent_axis +
+  geom_text(aes(label = label), vjust = -0.5) +
+  labs(x = "Treatment group", y = "Students reporting a decrease")
+```
+
+The scale changes the display. Underlying fractions stay between 0 and 1. Read 51.6% as the share of MI+PF students who reported less.
+
+## Prepare a report figure
+
+Compare this version with the first draft. Which information would be lost if the figure were copied without its caption?
+
+```{webr-r}
+report_plot <- bars + percent_axis +
+  geom_text(aes(label = label), vjust = -0.5) +
+  labs(title = "Who reported fewer drinks per day?",
+       subtitle = "Six months compared with baseline",
+       x = "Treatment group", y = "Students reporting a decrease",
+       caption = "College drinking study | 1,094 matched students") +
+  theme_minimal(base_size = 12) +
+  theme(panel.grid.major.x = element_blank(),
+        panel.grid.minor = element_blank(),
+        plot.title = element_text(face = "bold"))
+print(report_plot)
+```
+
+The caption identifies the study and total sample. The percentages use separate group denominators. The category labels keep the plot readable in grayscale.
+
+## Adapt the figure for a slide
+
+Use the prepared report_plot. Add group sizes and increase the text size. Try a different accurate title.
+
+```{webr-r}
+slide <- report_plot +
+  scale_x_discrete(labels = setNames(
+    paste0(rates$treatment, "\nn = ", rates$n), rates$treatment)) +
+  labs(title = "About 4 to 5 in 10 reported a decrease",
+       subtitle = "Drinks per day at six months versus baseline") +
+  theme(text = element_text(size = 13),
+        plot.title = element_text(size = 15))
+print(slide)
+```
+
+MI+PF had the highest observed share (126 of 244). Ctrl had the largest count (150 of 380). Explain how both can be true before moving to the quiz.
