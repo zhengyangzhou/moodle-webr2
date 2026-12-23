@@ -1,0 +1,108 @@
+---
+title: "Section 1.4 – Comparing Categorical Outcomes"
+filters:
+  - webr
+webr:
+  channel-type: post-message
+---
+
+Wait for WebR to be ready. Run the five boxes in order. For each table, identify what one observation represents before choosing a test.
+
+## 1. Choose the denominator
+
+What percentage of students in each group reported binge drinking at month 6?
+
+```{webr-r}
+url <- paste0("https://raw.githubusercontent.com/",
+              "zhengyangzhou/moodle-webr2/main/",
+              "data/college_health_long.csv")
+d <- read.csv(url)
+f <- subset(d, month == 6)
+stopifnot(!anyDuplicated(f$participant_id))
+tab <- with(f, table(treatment, binge_drinking))
+tab
+round(100 * prop.table(tab, 1), 1)
+```
+
+<details><summary>Check your reasoning</summary>
+
+Column 1 (the category coded 1) gives the Yes percentages. Ctrl had 87/250 (34.8%), GMI 69/250 (27.6%), MI+PF 50/250 (20.0%) and PF 79/250 (31.6%). The observed MI+PF percentage was 14.8 percentage points below Ctrl.
+
+</details>
+
+## 2. Test the four proportions
+
+How many Yes responses would you expect per group if all four proportions were equal?
+
+```{webr-r}
+chi <- chisq.test(tab)
+chi$expected
+chi
+```
+
+<details><summary>Check your reasoning</summary>
+
+Across groups, 285 of 1,000 students reported binge drinking. Each group has 250 students, so each expected Yes count is 250 × 0.285 = 71.25. Pearson χ²(3) = 15.012, p = 0.00181. The data provide evidence that the four proportions are not all equal. The test does not identify specific pairs.
+
+</details>
+
+## 3. Try a sparse independent table
+
+For a small classroom example, take the first 12 month 6 records from each of two groups in file order. Can you justify the usual chi-square approximation for smoking?
+
+```{webr-r}
+small <- rbind(head(subset(f, treatment == "Ctrl"), 12),
+               head(subset(f, treatment == "MI+PF"), 12))
+s <- with(small, table(treatment, smoking))
+s
+outer(rowSums(s), colSums(s)) / sum(s)
+fisher.test(s)$p.value
+```
+
+<details><summary>Check your reasoning</summary>
+
+The observed smoker counts are 3 and 1. Each expected smoker count is 2. Fisher’s two-sided p-value is 0.590. These 24 records illustrate the method only. The subset was selected by file order, so avoid extrapolating to the full cohort.
+
+</details>
+
+## 4. Match the two visits
+
+For MI+PF, how many students switched from Yes to No? Read baseline down the rows and month 6 across the columns.
+
+```{webr-r}
+cols <- c("participant_id", "binge_drinking")
+b <- subset(d, month == 0 & treatment == "MI+PF")
+m <- subset(f, treatment == "MI+PF")
+stopifnot(!anyDuplicated(b$participant_id))
+p <- merge(b[cols], m[cols], by = "participant_id",
+           suffixes = c(".pre", ".post"))
+tr <- with(p, table(pre = binge_drinking.pre,
+                    post = binge_drinking.post))
+tr
+sum(tr)
+```
+
+<details><summary>Check your reasoning</summary>
+
+There are 250 complete pairs. Of these, 69 changed from Yes to No and 23 from No to Yes. The 131 students who stayed at No and 27 who stayed at Yes contribute to prevalence but give no direction of change.
+
+</details>
+
+## 5. Test paired change
+
+Which counts drive McNemar’s test? Compare its continuity-corrected result with the exact binomial alternative.
+
+```{webr-r}
+up <- tr["0", "1"]
+down <- tr["1", "0"]
+100 * c(pre = sum(tr["1", ]), post = sum(tr[, "1"]),
+        change = up - down) / sum(tr)
+mcnemar.test(tr, correct = TRUE)
+binom.test(up, up + down, p = 0.5)$p.value
+```
+
+<details><summary>Check your reasoning</summary>
+
+Prevalence fell from 38.4% to 20.0%, a change of −18.4 percentage points. Among 92 students who switched, 23 moved to Yes and 69 moved to No. Both tests give p below 0.001. This within-group finding alone cannot tell us whether MI+PF improved more than Ctrl.
+
+</details>
