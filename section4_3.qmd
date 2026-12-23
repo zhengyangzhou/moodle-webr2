@@ -1,0 +1,120 @@
+---
+title: "Section 4.3 - Visualizing Relationships Between Variables"
+filters:
+  - webr
+webr:
+  channel-type: post-message
+  packages: ["ggplot2"]
+---
+
+```{webr-r}
+#| context: setup
+library(ggplot2)
+drinking_data <- read.csv(
+  "https://raw.githubusercontent.com/zhengyangzhou/moodle-webr2/main/data/college_drinking_long.csv"
+)
+baseline <- subset(drinking_data, month == 0)
+followup <- subset(drinking_data, month == 6)
+stopifnot(!anyDuplicated(baseline$participant_id),
+          !anyDuplicated(followup$participant_id))
+paired <- merge(baseline[c("participant_id", "treatment", "drinks_per_day")],
+                followup[c("participant_id", "drinks_per_day")],
+                by = "participant_id", suffixes = c("_0", "_6"))
+names(paired)[3:4] <- c("start", "six")
+```
+
+## Pair the visits
+
+WebR prepares paired automatically. Run this code to see how the two visits are matched by ID.
+
+```{webr-r}
+stopifnot(!anyDuplicated(baseline$participant_id),
+          !anyDuplicated(followup$participant_id))
+example_pairs <- merge(baseline[c("participant_id", "treatment", "drinks_per_day")],
+                followup[c("participant_id", "drinks_per_day")],
+                by = "participant_id", suffixes = c("_0", "_6"))
+names(example_pairs)[3:4] <- c("start", "six")
+head(example_pairs)
+c(nrow(baseline), nrow(followup), nrow(example_pairs))
+```
+
+Each visit has 1,094 unique IDs. The inner join retains 1,094 pairs, so every student has both visits. The columns start and six record drinks per day.
+
+## Read a scatterplot
+
+Look from left to right. Do higher baseline values generally go with higher six-month values?
+
+```{webr-r}
+ggplot(paired, aes(start, six)) +
+  geom_point(color = "#146E71") +
+  labs(x = "Baseline drinks per day", y = "Six-month drinks per day") +
+  theme_minimal()
+```
+
+The cloud rises overall, but students with the same baseline value have different outcomes. Many points coincide because both measures are whole numbers.
+
+## Count overlapping points
+
+How many students are hidden at the origin? The area of each circle represents a count.
+
+```{webr-r}
+ggplot(paired, aes(start, six)) +
+  geom_count(color = "#146E71", alpha = 0.7) +
+  scale_size_area(max_size = 10, name = "Students") +
+  labs(x = "Baseline drinks per day", y = "Six-month drinks per day") +
+  theme_minimal()
+nrow(unique(paired[c("start", "six")]))
+sum(paired$start == 0 & paired$six == 0)
+```
+
+Only 139 distinct locations represent 1,094 students. The circle at (0, 0) represents 75 students who reported zero at both visits.
+
+## Find individual changes
+
+Where would a student who went from 4 to 3 appear relative to the dashed equality line?
+
+```{webr-r}
+ggplot(paired, aes(start, six)) +
+  geom_abline(slope = 1, intercept = 0, linetype = 2) +
+  geom_count(color = "#36679B", alpha = 0.7) +
+  coord_equal(xlim = c(0, 23), ylim = c(0, 23)) +
+  labs(x = "Baseline drinks per day", y = "Six-month drinks per day") +
+  theme_minimal()
+with(paired, c(lower = sum(six < start), same = sum(six == start),
+               higher = sum(six > start)))
+```
+
+The point (4, 3) lies below the line. Across students, 465 reported less, 313 reported the same amount and 316 reported more.
+
+## Compare two lines
+
+The dashed line marks equality. The blue line estimates the mean six-month value at each baseline value using a straight-line fit.
+
+```{webr-r}
+ggplot(paired, aes(start, six)) +
+  geom_abline(slope = 1, intercept = 0, linetype = 2) +
+  geom_point(alpha = 0.15) +
+  geom_smooth(method = "lm", formula = y ~ x, se = FALSE,
+              color = "#2264AB") +
+  labs(x = "Baseline drinks per day", y = "Six-month drinks per day") +
+  theme_minimal()
+round(cor(paired$start, paired$six), 2)
+```
+
+The positive correlation of 0.66 summarizes a linear association. It does not measure the fraction of students who improved. A point below the fitted line can still be above the equality line.
+
+## Practice across groups
+
+Use the same axes in all four panels. Find a group with points on both sides of the dashed line.
+
+```{webr-r}
+ggplot(paired, aes(start, six)) +
+  geom_abline(slope = 1, intercept = 0, linetype = 2) +
+  geom_count(color = "#147D78", alpha = 0.7) +
+  facet_wrap(~ treatment) +
+  labs(x = "Baseline drinks per day", y = "Six-month drinks per day") +
+  theme_minimal()
+with(paired, table(treatment, sign(six - start)))
+```
+
+Read the columns as −1 for lower, 0 for unchanged and 1 for higher. Each group includes both increases and decreases. Compare proportions when group sizes differ.
