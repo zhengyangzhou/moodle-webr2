@@ -33,6 +33,16 @@ if (visit == "___") {
 
 Check both the row count and the month. Each visit has the same number of students. The remaining tasks use a prepared baseline copy so you can run them independently.
 
+```{=html}
+<details style="border:1px solid #b4d6d2;border-radius:8px;padding:12px 16px;margin:16px 0;background:#f2faf9"><summary style="cursor:pointer;color:#105e59;font-weight:600">Show Solution</summary><p>Replace only the first-line blank with <code>0</code>. Keep the quotes. The code below omits the blank-checking prompt.</p><pre style="overflow:auto;background:white;padding:12px"><code>visit &lt;- "0"
+selected &lt;- subset(drinking_data, month == as.numeric(visit))
+print(nrow(selected))
+print(table(selected$month))</code></pre><strong>Expected output</strong><pre style="overflow:auto;padding:10px">[1] 1094
+
+   0
+1094</pre><p>Month 0 is baseline. Both visits have 1,094 rows, so check the month as well as the count.</p></details>
+```
+
 ## 2. Create a drinking indicator
 
 Replace the underscores with the cutoff for any drinking. A student reporting zero drinks per day should be FALSE, and a student reporting one should be TRUE.
@@ -49,6 +59,14 @@ if (cutoff == "___") {
 
 Record the TRUE count. Check that both counts together equal the number of baseline students.
 
+```{=html}
+<details style="border:1px solid #b4d6d2;border-radius:8px;padding:12px 16px;margin:16px 0;background:#f2faf9"><summary style="cursor:pointer;color:#105e59;font-weight:600">Show Solution</summary><p>Replace only the first-line blank with <code>0</code>. Keep the quotes. The code below omits the blank-checking prompt.</p><pre style="overflow:auto;background:white;padding:12px"><code>cutoff &lt;- "0"
+any_drinking &lt;- baseline$drinks_per_day > as.numeric(cutoff)
+print(table(any_drinking))</code></pre><strong>Expected output</strong><pre style="overflow:auto;padding:10px">any_drinking
+FALSE  TRUE
+  109   985</pre><p>The strict greater-than sign excludes zero. The 985 TRUE and 109 FALSE values account for all 1,094 students.</p></details>
+```
+
 ## 3. Calculate group means
 
 Replace the underscores with the column name for treatment group. Keep the quotes. Include students who reported zero drinks.
@@ -64,6 +82,13 @@ if (!group %in% names(baseline)) {
 ```
 
 If you need a hint, run the unchanged code to see the column names. Which group has the highest mean?
+
+```{=html}
+<details style="border:1px solid #b4d6d2;border-radius:8px;padding:12px 16px;margin:16px 0;background:#f2faf9"><summary style="cursor:pointer;color:#105e59;font-weight:600">Show Solution</summary><p>Replace only the first-line blank with <code>treatment</code>. Keep the quotes. The code below omits the blank-checking prompt.</p><pre style="overflow:auto;background:white;padding:12px"><code>group &lt;- "treatment"
+print(round(tapply(baseline$drinks_per_day,
+                   baseline[[group]], mean), 2))</code></pre><strong>Expected output</strong><pre style="overflow:auto;padding:10px"> Ctrl   GMI MI+PF    PF
+ 4.09  3.79  4.80  4.22</pre><p>tapply() calculates one mean per treatment group, including zero values. MI+PF has the highest baseline mean at 4.80 drinks per day.</p></details>
+```
 
 ## 4. Compare the distributions
 
