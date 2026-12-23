@@ -1,0 +1,99 @@
+---
+title: "Section 4.2 - Visualizing Distributions and Group Differences"
+filters:
+  - webr
+webr:
+  channel-type: post-message
+  packages: ["ggplot2"]
+---
+
+```{webr-r}
+#| context: setup
+library(ggplot2)
+drinking_data <- read.csv(
+  "https://raw.githubusercontent.com/zhengyangzhou/moodle-webr2/main/data/college_drinking_long.csv"
+)
+baseline <- subset(drinking_data, month == 0)
+followup <- subset(drinking_data, month == 6)
+```
+
+## Start with the middle half
+
+How much variation does a median hide? Run any exercise once WebR is ready. Each uses one visit per student.
+
+```{webr-r}
+quantile(baseline$drinks_per_day)
+IQR(baseline$drinks_per_day)
+table(baseline$treatment)
+```
+
+The baseline median is 4 drinks per day. The middle half spans 2 to 6, giving an interquartile range (IQR) of 4.
+
+## Read a boxplot
+
+Find the median line and the two edges of the box. Predict where the upper whisker will end.
+
+```{webr-r}
+ggplot(baseline, aes(x = "Baseline", y = drinks_per_day)) +
+  geom_boxplot(fill = "#90D6CE", width = 0.4) +
+  scale_y_continuous(breaks = seq(0, 18, 2)) +
+  labs(x = NULL, y = "Drinks per day") +
+  theme_minimal()
+```
+
+The upper fence is 6 + 1.5 × 4 = 12. The whisker reaches the largest observation at or below that fence. Check higher points before deciding how to handle them. Several students can share a point.
+
+## Compare groups side by side
+
+Map treatment to x. Which groups have the same median but different lower quartiles?
+
+```{webr-r}
+ggplot(baseline, aes(treatment, drinks_per_day)) +
+  geom_boxplot(fill = "#90D6CE") +
+  labs(x = "Treatment group", y = "Drinks per day") +
+  theme_minimal()
+```
+
+All four medians are 4. The lower edge is 3 for MI+PF and 2 for PF. Equal medians can conceal differences in spread.
+
+## Check the numbers
+
+Use by() to apply the same function separately to each group. Compare the output with the boxes.
+
+```{webr-r}
+by(baseline$drinks_per_day, baseline$treatment,
+   function(x) c(n = length(x), quantile(x, c(.25,.5,.75)),
+                 IQR = IQR(x), zero_pct = round(100 * mean(x == 0), 1)))
+```
+
+PF has an IQR of 4 and MI+PF has an IQR of 3. In Ctrl, 45 of 380 students reported zero drinks (11.8%). How does that compare with GMI?
+
+## Compare proportions in separate panels
+
+Group sizes differ. Use one panel per group and divide each bin count by its panel total. With unit-wide bins, density equals the proportion in each bin.
+
+```{webr-r}
+ggplot(baseline, aes(drinks_per_day, after_stat(density))) +
+  geom_histogram(binwidth = 1, center = 0, fill = "#36679B",
+                 color = "white") +
+  facet_wrap(~ treatment) +
+  labs(x = "Drinks per day", y = "Proportion of group") +
+  theme_minimal()
+```
+
+Compare the bars at zero. GMI has 24 of 224 (10.7%), close to Ctrl despite the different counts. Try replacing after_stat(density) with after_stat(count) and changing the y label to Students.
+
+## Practice with six-month data
+
+Predict whether the medians will still match. Run the code and describe one difference and one similarity.
+
+```{webr-r}
+ggplot(followup, aes(treatment, drinks_per_day)) +
+  geom_boxplot(fill = "#F5C57D") +
+  labs(title = "Six-month visit", x = "Treatment group",
+       y = "Drinks per day") +
+  theme_minimal()
+tapply(followup$drinks_per_day, followup$treatment, median)
+```
+
+GMI has a median of 3 versus 4 in the other groups. The boxes overlap. These comparisons alone cannot establish a treatment effect or show how each student changed.
