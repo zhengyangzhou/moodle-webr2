@@ -1,0 +1,93 @@
+---
+title: "Section 5 - Putting It All Together"
+filters:
+  - webr
+webr:
+  channel-type: post-message
+  packages: ["ggplot2"]
+---
+
+```{webr-r}
+#| context: setup
+library(ggplot2)
+drinking_data <- read.csv(
+  "https://raw.githubusercontent.com/zhengyangzhou/moodle-webr2/main/data/college_drinking_long.csv"
+)
+baseline <- subset(drinking_data, month == 0)
+```
+
+## 1. Select the baseline visit
+
+Wait for Ready. Replace the three underscores inside the quotes with the month number for baseline. Keep the quotes and click Run Code.
+
+```{webr-r}
+visit <- "___"
+if (visit == "___") {
+  message("Fill in the baseline month above, then run again.")
+} else {
+  selected <- subset(drinking_data, month == as.numeric(visit))
+  print(nrow(selected))
+  print(table(selected$month))
+}
+```
+
+Check both the row count and the month. Each visit has the same number of students. The remaining tasks use a prepared baseline copy so you can run them independently.
+
+## 2. Create a drinking indicator
+
+Replace the underscores with the cutoff for any drinking. A student reporting zero drinks per day should be FALSE, and a student reporting one should be TRUE.
+
+```{webr-r}
+cutoff <- "___"
+if (cutoff == "___") {
+  message("Enter a number inside the quotes.")
+} else {
+  any_drinking <- baseline$drinks_per_day > as.numeric(cutoff)
+  print(table(any_drinking))
+}
+```
+
+Record the TRUE count. Check that both counts together equal the number of baseline students.
+
+## 3. Calculate group means
+
+Replace the underscores with the column name for treatment group. Keep the quotes. Include students who reported zero drinks.
+
+```{webr-r}
+group <- "___"
+if (!group %in% names(baseline)) {
+  print(names(baseline))
+} else {
+  print(round(tapply(baseline$drinks_per_day,
+                     baseline[[group]], mean), 2))
+}
+```
+
+If you need a hint, run the unchanged code to see the column names. Which group has the highest mean?
+
+## 4. Compare the distributions
+
+Run the code to create a boxplot. Read the line inside each box. Try changing the fill color or editing the title.
+
+```{webr-r}
+ggplot(baseline, aes(x = treatment, y = drinks_per_day)) +
+  geom_boxplot(fill = "#98D8CD") +
+  labs(title = "Baseline drinking by treatment group",
+       x = "Treatment group", y = "Drinks per day") +
+  theme_minimal()
+```
+
+Do the median lines differ as much as the means? Look at the heights of the boxes as well.
+
+## 5. Explain the results
+
+Run the summary below to check your interpretation. Write one sentence comparing the groups at baseline.
+
+```{webr-r}
+with(baseline, rbind(
+  Mean = round(tapply(drinks_per_day, treatment, mean), 2),
+  Median = tapply(drinks_per_day, treatment, median)
+))
+```
+
+Try completing this sentence in your own words. “At baseline, ___ had the highest mean, while the medians ___.” Can a baseline comparison tell you which treatment worked best? Return to Moodle for the five-question quiz.
