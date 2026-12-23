@@ -1,0 +1,108 @@
+---
+title: "Section 4.1 - Introduction to Data Visualization with ggplot2"
+filters:
+  - webr
+webr:
+  channel-type: post-message
+  packages: ["ggplot2"]
+---
+
+```{webr-r}
+#| context: setup
+library(ggplot2)
+drinking_data <- read.csv(
+  "https://raw.githubusercontent.com/zhengyangzhou/moodle-webr2/main/data/college_drinking_long.csv"
+)
+baseline <- subset(drinking_data, month == 0)
+followup <- subset(drinking_data, month == 6)
+```
+
+## Choose the data
+
+How many students should appear in a baseline figure? The page prepares both visits automatically. Once WebR is ready, run any box independently.
+
+```{webr-r}
+nrow(drinking_data)
+nrow(baseline)
+length(unique(baseline$participant_id))
+table(baseline$treatment)
+```
+
+The 2,188 records include two visits for each of 1,094 students. Using baseline gives one record per student.
+
+## Build a bar chart
+
+Which treatment group has the most students? Map treatment to the horizontal axis. The bar layer counts records in each category.
+
+```{webr-r}
+ggplot(baseline, aes(x = treatment)) +
+  geom_bar(fill = "#147D78") +
+  labs(x = "Treatment group", y = "Students") +
+  theme_minimal()
+```
+
+Ctrl has 380 students. The bar height describes group size. It tells us nothing about treatment effectiveness.
+
+## Map a variable to fill
+
+Compare this plot with the previous one. What does each color mean when fill is inside aes()?
+
+```{webr-r}
+ggplot(baseline, aes(x = treatment, fill = first_year)) +
+  geom_bar() +
+  labs(x = "Treatment group", y = "Students",
+       fill = "First year") +
+  theme_minimal()
+```
+
+Color now identifies first-year status. The segments add up to the original group totals. Try replacing first_year with sex and updating the legend title.
+
+## Build a histogram
+
+How are reported drinks per day distributed? Each bin is one unit wide and centered on a whole number.
+
+```{webr-r}
+ggplot(baseline, aes(x = drinks_per_day)) +
+  geom_histogram(binwidth = 1, center = 0,
+                 fill = "#36679B", color = "white") +
+  labs(x = "Drinks per day", y = "Students") +
+  theme_minimal()
+```
+
+The tallest bin is centered at 4. The right tail extends to 17. The bin at zero represents students who reported no drinking.
+
+## Check the plot against the data
+
+Confirm the two bar heights at zero and four. Then see how a wider bin changes the question each bar answers.
+
+```{webr-r}
+print(table(baseline$drinks_per_day))
+ggplot(baseline, aes(x = drinks_per_day)) +
+  geom_histogram(binwidth = 2, boundary = -0.5,
+                 fill = "#36679B", color = "white") +
+  labs(x = "Drinks per day", y = "Students") +
+  theme_minimal()
+```
+
+With one-unit bins, 109 students reported zero and 200 reported four. With two-unit bins, the first bar combines zero and one, so it counts 160 students.
+
+## Practice with the six-month visit
+
+Change baseline to followup, revise the title to match, and choose another fixed fill color. Keep the one-unit bins. Which value has the tallest bar at six months?
+
+```{webr-r}
+ggplot(baseline, aes(x = drinks_per_day)) +
+  geom_histogram(binwidth = 1, center = 0,
+                 fill = "#147D78", color = "white") +
+  labs(title = "Baseline drinking",
+       x = "Drinks per day", y = "Students") +
+  theme_minimal()
+```
+
+Check your graph by adding table(followup$drinks_per_day) on a separate line. Write one sentence describing the most frequent value.
+
+::: {.callout-tip collapse="true"}
+## Check your answer
+
+Use ggplot(followup, aes(x = drinks_per_day)) and change the title to Six-month drinking. At six months, 177 students reported 3 drinks per day, the most frequent response.
+:::
