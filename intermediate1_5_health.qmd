@@ -1,0 +1,105 @@
+---
+title: "Section 1.5 – Correlation and Association"
+filters:
+  - webr
+webr:
+  channel-type: post-message
+---
+
+Wait for WebR to be ready. Run each box in order. Predict the direction of each association before checking the output.
+
+## 1. Define the observation
+
+How many independent students contribute to the baseline analysis? Why are there fewer distinct stress scores?
+
+```{webr-r}
+url <- paste0("https://raw.githubusercontent.com/",
+              "zhengyangzhou/moodle-webr2/main/",
+              "data/college_health_long.csv")
+d <- read.csv(url)
+b <- subset(d, month == 0)
+stopifnot(!anyDuplicated(b$participant_id))
+a <- na.omit(b[c("stress_score", "depression_score", "sleep_hours")])
+x <- a$stress_score
+y <- a$depression_score
+c(students = nrow(a), stress_values = length(unique(x)),
+  depression_values = length(unique(y)))
+```
+
+<details><summary>Check your reasoning</summary>
+
+There are 1,000 students but only 33 distinct stress scores and 25 distinct depression scores. Multiple students can have the same score. These ties matter when calculating ranks.
+
+</details>
+
+## 2. Inspect the shape
+
+Look for a bend, clusters or isolated points. Does a straight line capture the main trend?
+
+```{webr-r}
+set.seed(15)
+plot(jitter(x, amount = 0.2), jitter(y, amount = 0.2),
+     xlab = "Stress score", ylab = "Depression score",
+     pch = 16, col = "#175D8044")
+abline(lm(y ~ x), col = "#AD4425", lwd = 2)
+lines(lowess(x, y), col = "#153351", lwd = 2, lty = 2)
+legend("topleft", c("Straight line", "Smooth trend"),
+       col = c("#AD4425", "#153351"), lty = 1:2, bty = "n")
+round(cor(x, y), 4)
+```
+
+<details><summary>Check your reasoning</summary>
+
+The point cloud slopes upward with considerable spread. The dashed smooth follows the broad upward trend. Jitter separates overlapping points for display only. Both lines and the correlation use the original scores.
+
+</details>
+
+## 3. Estimate the linear association
+
+What does the 95% interval describe? What would happen if you swapped the scores?
+
+```{webr-r}
+fit <- cor.test(x, y, method = "pearson")
+fit
+round(c(reverse = cor(y, x), r_squared = cor(x, y)^2), 4)
+```
+
+<details><summary>Check your reasoning</summary>
+
+Pearson r = 0.604 (95% CI 0.563 to 0.642, p below 0.001). The interval estimates the population linear correlation. Reversing the variables leaves r unchanged. In a simple linear regression with an intercept, the fitted line accounts for about 36.5% of the observed variation in depression scores.
+
+</details>
+
+## 4. Compare the ranks
+
+What happens when you replace each score with its rank? Check how R handles ties.
+
+```{webr-r}
+sp <- cor.test(x, y, method = "spearman", exact = FALSE)
+sp
+round(c(spearman = cor(x, y, method = "spearman"),
+        ranked = cor(rank(x), rank(y))), 4)
+```
+
+<details><summary>Check your reasoning</summary>
+
+Both calculations give 0.5965. R assigns tied scores their average rank. With ties, exact = FALSE requests an approximate p-value. Both coefficients point to a positive association, although they measure different features.
+
+</details>
+
+## 5. Separate magnitude from significance
+
+Compare sleep and stress as correlates of depression. Are both associations equally strong just because both p-values are small?
+
+```{webr-r}
+sleep <- cor.test(a$sleep_hours, y)
+sleep
+round(c(stress = cor(x, y),
+        sleep = cor(a$sleep_hours, y)), 3)
+```
+
+<details><summary>Check your reasoning</summary>
+
+Sleep has a negative correlation with depression (r = −0.231, 95% CI −0.289 to −0.172). Both p-values are below 0.001, but the observed absolute correlation is larger for stress. This descriptive comparison does not test whether the population correlations differ.
+
+</details>
