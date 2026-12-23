@@ -119,7 +119,8 @@ practice <- baseline |>
 sum(!is.na(practice$first_year))
 practice |>
   select(first_year) |>
-  tbl_summary(missing = "ifany", missing_text = "Missing") |>
+  tbl_summary(missing = "ifany", missing_text = "Missing",
+              digits = all_categorical() ~ c(0, 1)) |>
   as_tibble()
 ```
 
@@ -133,8 +134,9 @@ Save the text values to a CSV, then reopen it to check all six columns. Write tw
 export_table <- as_tibble(table1, col_labels = FALSE)
 names(export_table) <- c("Characteristic", "Overall", "Ctrl",
                          "GMI", "MI+PF", "PF")
-write.csv(export_table, "table1.csv", row.names = FALSE)
-saved <- read.csv("table1.csv", check.names = FALSE)
+export_table$Characteristic <- gsub("__", "", export_table$Characteristic)
+write.csv(export_table, "table1.csv", row.names = FALSE, na = "")
+saved <- read.csv("table1.csv", check.names = FALSE, colClasses = "character")
 names(saved)
 print(saved)
 ```
