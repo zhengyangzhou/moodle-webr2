@@ -1,0 +1,104 @@
+---
+title: "Section 1.2 – Comparing Two Groups"
+filters:
+  - webr
+webr:
+  channel-type: post-message
+---
+
+Wait for WebR to be ready. Run the five boxes in order. Predict the direction of each difference before looking at the output.
+
+## 1. Who contributes to each mean?
+
+Select the two planned groups at month 6. Does any student contribute to both groups?
+
+```{webr-r}
+url <- paste0("https://raw.githubusercontent.com/",
+              "zhengyangzhou/moodle-webr2/main/",
+              "data/college_health_long.csv")
+d <- read.csv(url)
+f <- subset(d, month == 6)
+stopifnot(!anyDuplicated(f$participant_id))
+x <- f$depression_score[f$treatment == "MI+PF"]
+y <- f$depression_score[f$treatment == "Ctrl"]
+c(n1 = length(x), n2 = length(y))
+c(MI_PF = mean(x), Ctrl = mean(y))
+```
+
+<details><summary>Check your reasoning</summary>
+
+Each group has 250 different students. The means are 8.776 and 10.204 points. Equal sample sizes do not create pairs.
+
+</details>
+
+## 2. Compare independent groups
+
+Use Welch’s two-sample t-test. Which group has the lower mean? Swap x and y and predict what happens to the interval.
+
+```{webr-r}
+mean(x) - mean(y)
+t.test(x, y)
+t.test(y, x)$conf.int
+```
+
+<details><summary>Check your reasoning</summary>
+
+MI+PF minus Ctrl is −1.428 points (95% CI −2.197 to −0.659, p = 0.000292). Reversing the order reverses the sign and the interval endpoints. The two-sided p-value stays the same.
+
+</details>
+
+## 3. Match visits by student
+
+Build one row per student. Why would subtracting the original columns by position be risky?
+
+```{webr-r}
+cols <- c("participant_id", "treatment", "depression_score")
+b <- subset(d, month == 0)
+stopifnot(!anyDuplicated(b$participant_id))
+p <- merge(b[cols], f[cols], by = cols[1:2],
+           suffixes = c(".pre", ".post"))
+p <- na.omit(p)
+p$change <- p$depression_score.post - p$depression_score.pre
+a <- subset(p, treatment == "MI+PF")
+ctrl <- subset(p, treatment == "Ctrl")
+c(nrow(a), nrow(ctrl))
+head(a)
+```
+
+<details><summary>Check your reasoning</summary>
+
+Matching by ID and group protects against different row orders. Both groups retain 250 complete pairs. A negative change means the student scored lower at follow-up.
+
+</details>
+
+## 4. Test the mean change
+
+Within MI+PF, compare the paired test with a one-sample test on changes. Which results agree?
+
+```{webr-r}
+with(a, t.test(depression_score.post,
+               depression_score.pre, paired = TRUE))
+t.test(a$change)
+```
+
+<details><summary>Check your reasoning</summary>
+
+Both give −2.052 points (95% CI −2.586 to −1.518, p < 0.001) with 249 degrees of freedom. Each of the 250 students supplies one difference.
+
+</details>
+
+## 5. Did the groups change differently?
+
+Compare one change per student across groups. Why does this answer a different question from the paired test?
+
+```{webr-r}
+c(MI_PF = mean(a$change), Ctrl = mean(ctrl$change))
+mean(a$change) - mean(ctrl$change)
+t.test(a$change, ctrl$change)
+```
+
+<details><summary>Check your reasoning</summary>
+
+The control mean rose by 0.188 points. The difference in changes is −2.240 points (95% CI −2.968 to −1.512, p < 0.001). MI+PF started 0.812 points higher, so the change contrast differs from the month 6 contrast.
+
+</details>
