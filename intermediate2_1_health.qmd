@@ -1,0 +1,104 @@
+---
+title: "Section 2.1 – Introduction to Simple Linear Regression"
+filters:
+  - webr
+webr:
+  channel-type: post-message
+---
+
+Wait for WebR to be ready. Run the five boxes in order. Predict each answer before opening the explanation.
+
+## 1. Define the comparison
+
+Which variable belongs on the left of the model formula? Is zero hours a useful reference?
+
+```{webr-r}
+url <- paste0("https://raw.githubusercontent.com/",
+              "zhengyangzhou/moodle-webr2/main/",
+              "data/college_health_long.csv")
+d <- read.csv(url)
+b <- subset(d, month == 0)
+stopifnot(!anyDuplicated(b$participant_id))
+a <- na.omit(b[c("sleep_hours", "depression_score")])
+nrow(a)
+range(a$sleep_hours)
+cor(a$sleep_hours, a$depression_score)
+```
+
+<details><summary>Check your reasoning</summary>
+
+The 1,000 baseline students reported 3.9 to 10.4 hours of sleep. Depression score is the outcome. The correlation of −0.231 suggests a negative slope. Zero hours lies outside the observed range.
+
+</details>
+
+## 2. Fit and inspect the line
+
+Where would you expect the line to cross seven hours? How tightly do the observations follow it?
+
+```{webr-r}
+fit <- lm(depression_score ~ sleep_hours, data = a)
+plot(depression_score ~ sleep_hours, data = a,
+     xlab = "Hours of sleep", ylab = "Depression score",
+     pch = 16, col = "#175D8044")
+abline(fit, col = "#AD4425", lwd = 3)
+coef(fit)
+```
+
+<details><summary>Check your reasoning</summary>
+
+The fitted mean is 17.513 − 1.025 × hours of sleep. The line passes near 10.34 points at seven hours. Individual scores vary widely around the line.
+
+</details>
+
+## 3. Read the slope and its uncertainty
+
+Look at the sleep_hours row. What hypothesis does the t-test address? How much variation does the model explain?
+
+```{webr-r}
+summary(fit)
+confint(fit, "sleep_hours")
+round(summary(fit)$r.squared, 4)
+```
+
+<details><summary>Check your reasoning</summary>
+
+The slope is −1.025 points per hour (SE 0.137, 95% CI −1.293 to −0.757, p below 0.001). The test addresses a zero population slope. The line accounts for 5.34% of the sample variation in depression scores.
+
+</details>
+
+## 4. Compare six and eight hours
+
+Predict the sign and size of the difference before running the code. Then change the hours to 7 and 8.
+
+```{webr-r}
+hours <- data.frame(sleep_hours = c(6, 8))
+means <- predict(fit, newdata = hours)
+data.frame(hours, fitted_mean = means)
+unname(means[2] - means[1])
+```
+
+<details><summary>Check your reasoning</summary>
+
+The fitted means are 11.36 and 9.31. Eight minus six hours gives −2.05 points, twice the slope. Comparing eight with seven hours gives −1.03 points. These are differences in fitted means across students.
+
+</details>
+
+## 5. Give the intercept a useful meaning
+
+Subtract seven from every sleep value. Predict which coefficient will change. Does the first student have a positive or negative residual?
+
+```{webr-r}
+a$sleep7 <- a$sleep_hours - 7
+centered <- lm(depression_score ~ sleep7, data = a)
+coef(centered)
+all.equal(fitted(fit), fitted(centered))
+round(c(observed = a$depression_score[1],
+        fitted = unname(fitted(fit)[1]),
+        residual = unname(resid(fit)[1])), 3)
+```
+
+<details><summary>Check your reasoning</summary>
+
+The new intercept is 10.336, the fitted mean at seven hours. The slope and fitted values are unchanged. The first student scored 15, about 6.20 points above the fitted value of 8.80.
+
+</details>
