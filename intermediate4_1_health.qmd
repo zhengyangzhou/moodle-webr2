@@ -1,0 +1,99 @@
+---
+title: "Section 4.1 – Introduction to Interaction and Effect Modification"
+filters:
+  - webr
+webr:
+  channel-type: post-message
+---
+
+Run the five boxes in order. Identify the comparison that measures effect modification, then interpret an interaction model at two reference points.
+
+## 1. Define the contrast first
+
+Can both groups support the planned comparison?
+
+```{webr-r}
+url <- paste0("https://raw.githubusercontent.com/",
+              "zhengyangzhou/moodle-webr2/main/",
+              "data/college_health_long.csv")
+b <- subset(read.csv(url), month == 0)
+b$s5 <- (b$stress_score - 20) / 5
+b$smoke <- factor(b$smoking, 0:1, c("No", "Yes"))
+b$year1 <- factor(b$first_year, 0:1, c("No", "Yes"))
+stopifnot(nrow(b) == 1000, !anyDuplicated(b$participant_id))
+table(b$smoke)
+with(b, table(smoke, stress_score))[ , c("20", "25")]
+```
+
+<details><summary>Check your reasoning</summary>
+
+Among 833 students reporting no smoking, 57 scored 20 and 36 scored 25 on stress. Among 167 reporting smoking, the counts are 17 and 7. Both groups contribute information, with less precision expected in the smaller group.
+
+</details>
+
+## 2. Distinguish a level difference from a slope difference
+
+Which version shows an interaction on the mean scale?
+
+```{webr-r}
+change <- function(high) {
+  slopes <- c(No = 11 - 9, Yes = high - 12)
+  c(slopes, gap = unname(diff(slopes)))
+}
+rbind(parallel = change(14), different = change(16))
+```
+
+<details><summary>Check your reasoning</summary>
+
+The second example has a difference in changes of 4 − 2 = 2. The first has a constant group gap and an interaction of zero.
+
+</details>
+
+## 3. Estimate the two slopes
+
+Which slope should be subtracted from which?
+
+```{webr-r}
+slopes <- sapply(split(b, b$smoke), function(g)
+  coef(lm(depression_score ~ s5, data = g))[["s5"]])
+round(c(slopes, gap = unname(diff(slopes))), 4)
+```
+
+<details><summary>Check your reasoning</summary>
+
+Using Yes minus No, the difference is 2.4081 − 2.4192 = −0.0111. This is a comparison between students at baseline, not a within-student change over time.
+
+</details>
+
+## 4. Read the product term
+
+What does smokeYes mean when s5 is zero?
+
+```{webr-r}
+lin <- lm(depression_score ~ s5 * smoke, data = b)
+round(coef(lin), 4)
+```
+
+<details><summary>Check your reasoning</summary>
+
+At stress 20 the fitted No mean is 10.7868. The Yes minus No gap is −0.2439. The s5 coefficient is the No slope. The product term reproduces the slope difference of −0.0111.
+
+</details>
+
+## 5. Move the reference point
+
+Which quantities stay unchanged after recentering?
+
+```{webr-r}
+b$at25 <- (b$stress_score - 25)/5
+shift <- lm(depression_score ~ at25 * smoke, data = b)
+round(coef(shift), 4)
+all.equal(fitted(lin), fitted(shift))
+```
+
+<details><summary>Check your reasoning</summary>
+
+The group gap at 25 is about −0.2551. The product coefficient and fitted scores stay the same. To study a group gap at 15, change the centering constant to 15.
+
+</details>
+
