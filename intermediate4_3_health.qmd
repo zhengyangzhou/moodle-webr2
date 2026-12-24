@@ -1,0 +1,122 @@
+---
+title: "Section 4.3 – Visualizing and Interpreting Model Results"
+filters:
+  - webr
+webr:
+  channel-type: post-message
+---
+
+Run the five boxes in order. Build plots of adjusted means and probabilities, label pointwise confidence bands and compare absolute changes across groups.
+
+## 1. Set a common horizontal axis
+
+How many prediction rows do we need for 21 scores and two groups?
+
+```{webr-r}
+url <- paste0("https://raw.githubusercontent.com/",
+              "zhengyangzhou/moodle-webr2/main/",
+              "data/college_health_long.csv")
+b <- subset(read.csv(url), month == 0)
+b$s5 <- (b$stress_score - 20) / 5
+b$smoke <- factor(b$smoking, 0:1, c("No", "Yes"))
+b$year1 <- factor(b$first_year, 0:1, c("No", "Yes"))
+stopifnot(nrow(b) == 1000, !anyDuplicated(b$participant_id))
+lin <- lm(depression_score ~ s5 * smoke, data = b)
+logit <- glm(binge_drinking ~ s5 * smoke, data = b,
+             family = binomial())
+grid <- expand.grid(score = 10:30, smoke = levels(b$smoke))
+grid$s5 <- (grid$score - 20)/5
+tapply(b$stress_score, b$smoke, range)
+dim(grid)
+```
+
+<details><summary>Check your reasoning</summary>
+
+The grid has 42 rows and 3 columns. The No range is 0–34 and the Yes range is 4–34. Scores 10–30 lie inside both ranges, though some scores are uncommon.
+
+</details>
+
+## 2. Plot mean depression scores
+
+Do these bands describe individual scores?
+
+```{webr-r}
+mu <- predict(lin, grid, interval = "confidence")
+draw <- function(y, label, limits) {
+  cols <- c("#00695C", "#A13E14")
+  plot(grid$score, y[,1], type = "n", xlab = "Baseline stress score",
+       ylab = label, ylim = limits)
+  for (i in 1:2) {
+    j <- grid$smoke == levels(b$smoke)[i]
+    x <- grid$score[j]
+    polygon(c(x, rev(x)), c(y[j,2], rev(y[j,3])),
+            col = adjustcolor(cols[i], alpha.f = .16), border = NA)
+    lines(x, y[j,1], col = cols[i], lty = i, lwd = 3)
+  }
+  legend("topleft", c("Smoking: No", "Smoking: Yes"),
+         lty = 1:2, col = cols, lwd = 3, bty = "n", cex = .85)
+}
+draw(mu, "Mean depression score", c(3, 21))
+round(mu[grid$score == 20, ], 3)
+```
+
+<details><summary>Check your reasoning</summary>
+
+At stress 20, fitted means are 10.787 and 10.543. Nearly parallel lines reflect similar slopes. The bands estimate uncertainty about each group mean. Individual scores can vary much more widely.
+
+</details>
+
+## 3. Plot the binary outcome
+
+Which line is higher at stress 20?
+
+```{webr-r}
+lp <- predict(logit, grid, type = "link", se.fit = TRUE)
+d <- qnorm(.975) * lp$se.fit
+prob <- plogis(cbind(fit = lp$fit, lwr = lp$fit - d, upr = lp$fit + d))
+draw(prob, "Probability of binge drinking", c(0, 1))
+round(prob[grid$score == 20, ], 4)
+```
+
+<details><summary>Check your reasoning</summary>
+
+The Yes probability is 0.599 and the No probability is 0.344, approximately. A vertical gap at one stress score does not show that the slopes differ.
+
+</details>
+
+## 4. Calculate a marginal effect over a stated interval
+
+How large is the absolute change in each group?
+
+```{webr-r}
+delta <- function(group) {
+  j <- grid$smoke == group & grid$score %in% c(15, 25)
+  diff(prob[j, 1]) * 100
+}
+changes <- sapply(levels(b$smoke), delta)
+round(unname(changes), 3)
+round(unname(diff(changes)), 3)
+```
+
+<details><summary>Check your reasoning</summary>
+
+The changes are about 9.65 and 1.45 percentage points. The Yes minus No contrast is about −8.20 points. Its uncertainty requires a direct contrast calculation. The p-value in 4.2 tests another scale.
+
+</details>
+
+## 5. Write an informative caption
+
+Why might one band be wider?
+
+```{webr-r}
+widths <- prob[, "upr"] - prob[, "lwr"]
+round(widths[grid$score == 20], 4)
+table(b$smoke)
+```
+
+<details><summary>Check your reasoning</summary>
+
+The Yes group has 167 students versus 833 in No. Band width also depends on the predictor distribution and fitted probability. A suitable caption is “Estimated baseline binge-drinking probabilities by stress and smoking status among 1,000 simulated students. Shading shows pointwise 95% confidence intervals from the logistic interaction model.”
+
+</details>
+
