@@ -1,0 +1,210 @@
+---
+title: "Section 1.3 – Training Neural Networks in R"
+filters:
+  - webr
+webr:
+  channel-type: post-message
+---
+
+Run the five boxes in order. Fit a network with three hidden units. Follow the change from random starting weights to predicted probabilities, and check whether the model learned more than the training event rate.
+
+```{=html}
+<div style="padding:14px;background:#eef5fc"><label>Optional Part I file · synthetic_aud_learning_data.csv<br><input type="file" accept=".csv" id="audfile"></label><p id="audstatus" role="status">Practice grid selected. Choose the course CSV before running box 1 for cohort results. The file stays in this tab.</p></div>
+<script>
+document.getElementById('audfile').onchange=async function(){
+const f=this.files[0],s=document.getElementById('audstatus');
+if(!f)return;
+s.textContent='Reading file…';
+try{await globalThis.qwebrInstance;await globalThis.mainWebR.FS.writeFile('/home/web_user/synthetic_aud_learning_data.csv',new Uint8Array(await f.arrayBuffer()));s.textContent='File loaded. Run all boxes from box 1.'}catch(e){s.textContent='Reload and select the CSV after WebR is ready.'}
+}
+</script><details><summary>How the R functions work</summary><pre style="overflow:auto"><code>prepare = function(){
+  if(file.exists("synthetic_aud_learning_data.csv")){
+    d = read.csv("synthetic_aud_learning_data.csv")
+    stopifnot(nrow(d)==1200, all(d$relapse_6m %in% 0:1))
+    label = "Part I CSV"
+  } else {
+    # Arithmetic practice only: a grid with repeating binary labels
+    d = expand.grid(craving_score=1:5, baseline_drinks_week=seq(5,25,5), k=1:4)
+    d$relapse_6m = as.integer(with(d, k &lt;= 1 + (craving_score&gt;=4) + (baseline_drinks_week&gt;=20 &amp; craving_score&gt;=3)))
+    label = "Practice grid only"
+  }
+  x = as.matrix(d[c("craving_score","baseline_drinks_week")])
+  y = d$relapse_6m
+  stopifnot(is.numeric(x),length(y)==nrow(x),length(unique(y))==2)
+  take = function(i,prop) unlist(lapply(split(i,y[i]),function(j) sample(j,floor(prop*length(j)))),use.names=FALSE)
+  set.seed(2026)
+  dev = take(seq_along(y),.7)
+  tr = take(dev,.8)
+  va = setdiff(dev,tr)
+  te = setdiff(seq_along(y),dev)
+  for(j in 1:2) x[is.na(x[,j]),j] = median(x[tr,j],na.rm=TRUE)
+  z = scale(x,center=colMeans(x[tr,]),scale=apply(x[tr,],2,sd))
+  stopifnot(all(is.finite(z)))
+  cat(label," | fit, validation, test:",length(tr),length(va),length(te),"\n")
+  list(x=z,y=y,tr=tr,va=va,te=te)
+}
+loss = function(y,p) -mean(ifelse(y==1,log(pmax(p,1e-12)),log(pmax(1-p,1e-12))))
+train_net = function(d,h=3,lambda=.005,steps=350,seed=17){
+  set.seed(seed)
+  X = cbind(1,d$x[d$tr,])
+  y = d$y[d$tr]
+  W = matrix(rnorm(3*h,sd=.4),3,h)
+  V = matrix(rnorm(h+1,sd=.4),h+1,1)
+  for(i in seq_len(steps)){
+    H = tanh(X %*% W)
+    p = plogis(cbind(1,H) %*% V)
+    e = (p-y)/length(y)
+    gV = crossprod(cbind(1,H),e) + lambda*V
+    gW = crossprod(X,(e %*% t(V[-1,,drop=FALSE]))*(1-H^2)) + lambda*W
+    V = V - .3*gV
+    W = W - .3*gW
+  }
+  list(W=W,V=V)
+}
+risk = function(model,x) drop(plogis(cbind(1,tanh(cbind(1,x) %*% model$W)) %*% model$V))
+score = function(model,d,i) loss(d$y[i],risk(model,d$x[i,,drop=FALSE]))
+gridfit = function(d){
+  g = expand.grid(width=c(2,8),decay=c(0,.005,.05))
+  fits = Map(function(h,l) train_net(d,h,l),g$width,g$decay)
+  g$fit = sapply(fits,score,d=d,i=d$tr)
+  g$validation = sapply(fits,score,d=d,i=d$va)
+  list(table=g,models=fits,best=which.min(g$validation))
+}</code></pre></details>
+```
+
+```{webr-r}
+#| context: setup
+prepare = function(){
+  if(file.exists("synthetic_aud_learning_data.csv")){
+    d = read.csv("synthetic_aud_learning_data.csv")
+    stopifnot(nrow(d)==1200, all(d$relapse_6m %in% 0:1))
+    label = "Part I CSV"
+  } else {
+    # Arithmetic practice only: a grid with repeating binary labels
+    d = expand.grid(craving_score=1:5, baseline_drinks_week=seq(5,25,5), k=1:4)
+    d$relapse_6m = as.integer(with(d, k <= 1 + (craving_score>=4) + (baseline_drinks_week>=20 & craving_score>=3)))
+    label = "Practice grid only"
+  }
+  x = as.matrix(d[c("craving_score","baseline_drinks_week")])
+  y = d$relapse_6m
+  stopifnot(is.numeric(x),length(y)==nrow(x),length(unique(y))==2)
+  take = function(i,prop) unlist(lapply(split(i,y[i]),function(j) sample(j,floor(prop*length(j)))),use.names=FALSE)
+  set.seed(2026)
+  dev = take(seq_along(y),.7)
+  tr = take(dev,.8)
+  va = setdiff(dev,tr)
+  te = setdiff(seq_along(y),dev)
+  for(j in 1:2) x[is.na(x[,j]),j] = median(x[tr,j],na.rm=TRUE)
+  z = scale(x,center=colMeans(x[tr,]),scale=apply(x[tr,],2,sd))
+  stopifnot(all(is.finite(z)))
+  cat(label," | fit, validation, test:",length(tr),length(va),length(te),"\n")
+  list(x=z,y=y,tr=tr,va=va,te=te)
+}
+loss = function(y,p) -mean(ifelse(y==1,log(pmax(p,1e-12)),log(pmax(1-p,1e-12))))
+train_net = function(d,h=3,lambda=.005,steps=350,seed=17){
+  set.seed(seed)
+  X = cbind(1,d$x[d$tr,])
+  y = d$y[d$tr]
+  W = matrix(rnorm(3*h,sd=.4),3,h)
+  V = matrix(rnorm(h+1,sd=.4),h+1,1)
+  for(i in seq_len(steps)){
+    H = tanh(X %*% W)
+    p = plogis(cbind(1,H) %*% V)
+    e = (p-y)/length(y)
+    gV = crossprod(cbind(1,H),e) + lambda*V
+    gW = crossprod(X,(e %*% t(V[-1,,drop=FALSE]))*(1-H^2)) + lambda*W
+    V = V - .3*gV
+    W = W - .3*gW
+  }
+  list(W=W,V=V)
+}
+risk = function(model,x) drop(plogis(cbind(1,tanh(cbind(1,x) %*% model$W)) %*% model$V))
+score = function(model,d,i) loss(d$y[i],risk(model,d$x[i,,drop=FALSE]))
+gridfit = function(d){
+  g = expand.grid(width=c(2,8),decay=c(0,.005,.05))
+  fits = Map(function(h,l) train_net(d,h,l),g$width,g$decay)
+  g$fit = sapply(fits,score,d=d,i=d$tr)
+  g$validation = sapply(fits,score,d=d,i=d$va)
+  list(table=g,models=fits,best=which.min(g$validation))
+}
+```
+
+## 1. Prepare the inputs
+
+Check the data label and the two training means.
+
+```{webr-r}
+d = prepare()
+round(colMeans(d$x[d$tr,]),4)
+```
+
+<details><summary>Check your reasoning</summary>
+
+Both means should be close to zero. Validation and test means can differ. This teaching split differs from the Part I resampling workflow.
+
+</details>
+
+## 2. Inspect initial predictions
+
+Look at the range before training.
+
+```{webr-r}
+initial = train_net(d,steps=0)
+range(risk(initial,d$x[d$tr,]))
+```
+
+<details><summary>Check your reasoning</summary>
+
+Variation alone does not show learning. These probabilities reflect random initialization.
+
+</details>
+
+## 3. Follow a gradient update
+
+Switch the observed outcome from 1 to 0.
+
+```{webr-r}
+y = 1
+p = .4
+new_score = qlogis(p) - .3*(p-y)
+c(before=p,after=plogis(new_score))
+```
+
+<details><summary>Check your reasoning</summary>
+
+For an event the probability rises. For a non-event it falls. The full model averages gradients across fitting rows and adds a penalty.
+
+</details>
+
+## 4. Train the full network
+
+Compare the same start after 0, 25 and 350 steps.
+
+```{webr-r}
+steps = c(0,25,350)
+fits = lapply(steps,function(k) train_net(d,steps=k))
+data.frame(steps,loss=sapply(fits,score,d=d,i=d$tr))
+```
+
+<details><summary>Check your reasoning</summary>
+
+A falling training loss indicates improved fit. Small late changes suggest slower progress. Neither proves the model generalizes.
+
+</details>
+
+## 5. Check a benchmark
+
+Which forecast has lower validation loss?
+
+```{webr-r}
+v = d$va
+base = mean(d$y[d$tr])
+c(constant=loss(d$y[v],base),network=score(fits[[3]],d,v))
+```
+
+<details><summary>Check your reasoning</summary>
+
+Lower is better. If the constant wins, record that result. A flexible model can lose even when training loss falls.
+
+</details>
+
