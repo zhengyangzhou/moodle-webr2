@@ -1,0 +1,89 @@
+---
+title: "Section 1.2 – Network Architecture and Activation Functions"
+filters:
+  - webr
+webr:
+  channel-type: post-message
+---
+
+Run the five boxes in order. Design a small network for the same two intake measures. Follow the dimensions from inputs to the six-month risk estimate and decide what flexibility costs.
+
+## 1. Trace the connections
+
+Which unit gives drinking a negative weight?
+
+```{webr-r}
+x = c(1,-.5)
+W = matrix(c(.8,.4,.2,-.6,-.3,.7),2)
+b = c(-.3,0,.1)
+z = drop(x %*% W)+b
+rbind(W,z)
+```
+
+<details><summary>Check your reasoning</summary>
+
+Column two weights weekly drinking by −0.6. Its input of −0.5 adds 0.3 to that score.
+
+</details>
+
+## 2. Compare activations
+
+Compare the response at −2 and 2.
+
+```{webr-r}
+u = -2:2
+round(cbind(u,relu=pmax(0,u),tanh=tanh(u),sigmoid=plogis(u)),3)
+```
+
+<details><summary>Check your reasoning</summary>
+
+At −2, ReLU gives zero and tanh stays negative. ReLU can exceed one, so it cannot directly represent a probability.
+
+</details>
+
+## 3. Build the output
+
+Replace tanh with ReLU and compare risks.
+
+```{webr-r}
+out = function(h) plogis(-.4 + sum(c(1,-.5,.3)*h))
+c(smooth=out(tanh(z)),rectified=out(pmax(0,z)))
+```
+
+<details><summary>Check your reasoning</summary>
+
+The negative third score contributes under tanh and disappears under ReLU. The other features change too.
+
+</details>
+
+## 4. Count parameters
+
+Double the width from three to six.
+
+```{webr-r}
+count = function(p,h) (p+1)*h + h+1
+count(2,c(3,6))
+```
+
+<details><summary>Check your reasoning</summary>
+
+There are 13 and 25 parameters. The single output bias stays fixed in the count.
+
+</details>
+
+## 5. Remove the nonlinearity
+
+Compare the direct and two-stage scores.
+
+```{webr-r}
+v = c(1,-.5,.3)
+direct = sum(x*(W %*% v)) + sum(b*v)-.4
+c(direct=direct,staged=sum(z*v)-.4)
+```
+
+<details><summary>Check your reasoning</summary>
+
+Both scores agree. A nonlinear hidden activation lets the model learn bends in the log odds.
+
+</details>
+
