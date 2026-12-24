@@ -1,0 +1,102 @@
+---
+title: "Section 2.3 – Categorical Predictors and Reference Groups"
+filters:
+  - webr
+webr:
+  channel-type: post-message
+---
+
+Run the five boxes in order. Before each model, name the reference group and the comparison you want to estimate.
+
+## 1. Pair the visits
+
+Why match by participant ID before fitting the model?
+
+```{webr-r}
+url <- paste0("https://raw.githubusercontent.com/",
+              "zhengyangzhou/moodle-webr2/main/",
+              "data/college_health_long.csv")
+d <- read.csv(url)
+b <- subset(d, month == 0, c(participant_id, depression_score))
+names(b)[2] <- "baseline"
+a <- merge(subset(d, month == 6), b, by = "participant_id")
+stopifnot(nrow(a) == 1000, !anyDuplicated(a$participant_id))
+a$arm <- relevel(factor(a$treatment), ref = "Ctrl")
+table(a$arm)
+with(a, tapply(depression_score, arm, mean))
+```
+
+<details><summary>Check your reasoning</summary>
+
+Each student contributes one six-month outcome and their own baseline score. Each group has 250 students. The control mean is 10.204.
+
+</details>
+
+## 2. Decode the indicators
+
+Which row of the coding matrix has three zeros?
+
+```{webr-r}
+contrasts(a$arm)
+raw <- lm(depression_score ~ arm, data = a)
+round(coef(raw), 3)
+```
+
+<details><summary>Check your reasoning</summary>
+
+Ctrl has three zeros. The intercept is 10.204. Adding the MI+PF coefficient of −1.428 gives its observed mean of 8.776.
+
+</details>
+
+## 3. Adjust for baseline
+
+Why does the intercept change when we add baseline depression?
+
+```{webr-r}
+a$base10 <- a$baseline - 10
+fit <- lm(depression_score ~ arm + base10, data = a)
+round(coef(fit), 4)
+round(confint(fit, "armMI+PF"), 3)
+predict(fit, data.frame(arm = c("Ctrl", "MI+PF"), base10 = 0))
+```
+
+<details><summary>Check your reasoning</summary>
+
+The intercept now describes control students starting at 10. At that baseline score, fitted means are 10.20 and 8.32. The adjusted difference is −1.88 points (95% CI −2.50 to −1.26). Try base10 = 2 for a starting score of 12.
+
+</details>
+
+## 4. Change the comparison
+
+Predict the MI+PF minus PF difference before running the code.
+
+```{webr-r}
+a$armPF <- relevel(a$arm, ref = "PF")
+pf <- lm(depression_score ~ armPF + base10, data = a)
+round(coef(pf), 4)
+round(confint(pf, "armPFMI+PF"), 3)
+all.equal(fitted(fit), fitted(pf))
+```
+
+<details><summary>Check your reasoning</summary>
+
+The estimate is −1.167. The check returns TRUE because changing the reference only changes how the same fitted means are described. Try GMI as the reference and inspect the MI+PF row again.
+
+</details>
+
+## 5. Test the whole factor
+
+Which three coefficients does this test consider together?
+
+```{webr-r}
+reduced <- lm(depression_score ~ base10, data = a)
+anova(reduced, fit)
+round(summary(fit)$r.squared, 4)
+```
+
+<details><summary>Check your reasoning</summary>
+
+The three indicators enter together. F(3, 995) = 12.12, p < 0.001. There is evidence that at least one adjusted group mean differs. The test does not identify which pairs differ.
+
+</details>
+
