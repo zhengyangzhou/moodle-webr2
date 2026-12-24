@@ -1,0 +1,125 @@
+---
+title: "Section 4.4 – Reporting Statistical Results"
+filters:
+  - webr
+webr:
+  channel-type: post-message
+---
+
+Run the five boxes in order. Produce a labeled regression table and figure, then write a concise results paragraph with an appropriate limitation.
+
+## 1. Describe the analysis sample
+
+Which number belongs in the denominator?
+
+```{webr-r}
+url <- paste0("https://raw.githubusercontent.com/",
+              "zhengyangzhou/moodle-webr2/main/",
+              "data/college_health_long.csv")
+b <- subset(read.csv(url), month == 0)
+b$s5 <- (b$stress_score - 20) / 5
+b$smoke <- factor(b$smoking, 0:1, c("No", "Yes"))
+b$year1 <- factor(b$first_year, 0:1, c("No", "Yes"))
+stopifnot(nrow(b) == 1000, !anyDuplicated(b$participant_id))
+adj <- glm(binge_drinking ~ s5 + smoke + year1,
+           data = b, family = binomial())
+stopifnot(nobs(adj) == nrow(b))
+c(students = nobs(adj), events = sum(b$binge_drinking),
+  percent = 100 * mean(b$binge_drinking))
+```
+
+<details><summary>Check your reasoning</summary>
+
+The model includes 1,000 students, with 381 events (38.1%). The full data file has two records per student. Using 2,000 as the denominator would answer a different question.
+
+</details>
+
+## 2. Build the main table
+
+Which comparison is the primary estimand?
+
+```{webr-r}
+a <- exp(cbind(OR = coef(adj), confint.default(adj)))[-1, ]
+labels <- c("Stress per 5 points", "Smoking Yes vs No",
+            "First year Yes vs No")
+table1 <- data.frame(Comparison = labels,
+  aOR = sprintf("%.2f", a[,1]),
+  CI = sprintf("%.2f to %.2f", a[,2], a[,3]), row.names = NULL)
+print(table1, row.names = FALSE)
+```
+
+<details><summary>Check your reasoning</summary>
+
+The stress row is the main comparison. The table note should define aOR as adjusted odds ratio and specify that all three predictors were entered together. The limits are 95% Wald intervals.
+
+</details>
+
+## 3. Keep different scales separate
+
+Should you exponentiate this depression slope?
+
+```{webr-r}
+score <- lm(depression_score ~ s5 + smoke, data = b)
+round(cbind(estimate = coef(score), confint(score))["s5", ], 3)
+```
+
+<details><summary>Check your reasoning</summary>
+
+The estimated difference is about 2.42 depression points per five stress points at the same smoking status. Use a mean difference with a t-based interval. The additive specification assumes a common slope.
+
+</details>
+
+## 4. Prepare a figure with a caption
+
+What model generated these lines?
+
+```{webr-r}
+logit <- glm(binge_drinking ~ s5 * smoke, data = b,
+             family = binomial())
+grid <- expand.grid(score = 10:30, smoke = levels(b$smoke))
+grid$s5 <- (grid$score - 20)/5
+lp <- predict(logit, grid, type = "link", se.fit = TRUE)
+d <- qnorm(.975) * lp$se.fit
+prob <- plogis(cbind(fit = lp$fit, lwr = lp$fit - d, upr = lp$fit + d))
+draw <- function(y, label, limits) {
+  cols <- c("#00695C", "#A13E14")
+  plot(grid$score, y[,1], type = "n", xlab = "Baseline stress score",
+       ylab = label, ylim = limits)
+  for (i in 1:2) {
+    j <- grid$smoke == levels(b$smoke)[i]
+    x <- grid$score[j]
+    polygon(c(x, rev(x)), c(y[j,2], rev(y[j,3])),
+            col = adjustcolor(cols[i], alpha.f = .16), border = NA)
+    lines(x, y[j,1], col = cols[i], lty = i, lwd = 3)
+  }
+  legend("topleft", c("Smoking: No", "Smoking: Yes"),
+         lty = 1:2, col = cols, lwd = 3, bty = "n", cex = .85)
+}
+draw(prob, "Probability of binge drinking", c(0, 1))
+round(prob[grid$score == 20, 1], 3)
+```
+
+<details><summary>Check your reasoning</summary>
+
+Figure 1. Fitted probabilities of reporting binge drinking at baseline by stress score and smoking status among 1,000 simulated students. Lines come from a logistic model with stress, smoking and their interaction. Shading represents pointwise 95% confidence intervals.
+
+</details>
+
+## 5. Audit the conclusion
+
+How would you replace the draft claim?
+
+```{webr-r}
+reduced <- update(logit, . ~ . - s5:smoke)
+test <- anova(reduced, logit, test = "LRT")
+round(exp(cbind(OR = coef(logit),
+                confint.default(logit)))["s5:smokeYes", ], 3)
+round(test[2, "Pr(>Chi)"], 3)
+```
+
+<details><summary>Check your reasoning</summary>
+
+The ratio of ORs is 0.832 with a 95% Wald CI of 0.612 to 1.129. The likelihood-ratio p-value is 0.239. Report limited evidence for interaction. The interval still allows differences of practical interest.
+
+</details>
+
