@@ -1,0 +1,119 @@
+---
+title: "Section 2.5 – Prediction and Confidence Intervals"
+filters:
+  - webr
+webr:
+  channel-type: post-message
+---
+
+Run the five boxes in order. Before each prediction, identify the group, starting score and target of the interval.
+
+## 1. Set the prediction profile
+
+What value of base10 corresponds to a starting score of 10?
+
+```{webr-r}
+url <- paste0("https://raw.githubusercontent.com/",
+              "zhengyangzhou/moodle-webr2/main/",
+              "data/college_health_long.csv")
+d <- read.csv(url)
+b <- subset(d, month == 0, c(participant_id, depression_score))
+names(b)[2] <- "baseline"
+a <- merge(subset(d, month == 6), b, by = "participant_id")
+stopifnot(nrow(a) == 1000, !anyDuplicated(a$participant_id))
+a$arm <- relevel(factor(a$treatment), ref = "Ctrl")
+a$base10 <- a$baseline - 10
+fit <- lm(depression_score ~ arm + base10, data = a)
+profile <- data.frame(arm = "MI+PF", base10 = 10 - 10)
+round(predict(fit, newdata = profile), 4)
+range(a$baseline[a$arm == "MI+PF"])
+```
+
+<details><summary>Check your reasoning</summary>
+
+The centered value is zero. The fitted six-month score is 8.3167. A starting score of 10 lies within the observed MI+PF baseline range of 0 to 23.
+
+</details>
+
+## 2. Estimate the mean
+
+Which quantity is estimated by the fit column?
+
+```{webr-r}
+ci <- predict(fit, newdata = profile,
+              interval = "confidence", level = 0.95)
+round(ci, 3)
+round(predict(fit, newdata = profile, se.fit = TRUE)$se.fit, 4)
+```
+
+<details><summary>Check your reasoning</summary>
+
+The estimated mean for MI+PF students starting at 10 is 8.32. Its standard error is 0.224 points. The interval estimates the population mean for this profile.
+
+</details>
+
+## 3. Predict one new score
+
+Could a new student score 12 even though the confidence interval ends below 9?
+
+```{webr-r}
+one <- predict(fit, newdata = profile,
+               interval = "prediction", level = 0.95)
+both <- rbind(mean = ci[1, ], individual = one[1, ])
+round(cbind(both, width = both[, "upr"] - both[, "lwr"]), 3)
+round(sigma(fit), 3)
+```
+
+<details><summary>Check your reasoning</summary>
+
+Yes. A score of 12 falls inside the prediction interval. Both rows have the same center. The second includes individual variation, with an estimated residual SD of 3.52 points.
+
+</details>
+
+## 4. Compare intervals across baseline scores
+
+Which interval changes more in width as you move away from 10?
+
+```{webr-r}
+grid <- data.frame(arm = "MI+PF", base10 = (5:20) - 10)
+x <- grid$base10 + 10
+cm <- predict(fit, grid, interval = "confidence")
+pr <- predict(fit, grid, interval = "prediction")
+plot(x, cm[,1], type = "n", ylim = range(pr),
+     xlab = "Baseline score", ylab = "Six-month score")
+shade <- function(m, colour) {
+  polygon(c(x, rev(x)), c(m[,2], rev(m[,3])),
+          col = colour, border = NA)
+}
+shade(pr, "#DCEAF6")
+shade(cm, "#199687")
+lines(x, cm[,1], lwd = 2)
+legend("topleft", c("95% prediction", "95% mean CI"),
+       fill = c("#DCEAF6", "#199687"), bty = "n")
+width <- function(m) m[,3] - m[,2]
+round(cbind(x, mean_width = width(cm),
+            individual_width = width(pr))[x %in% c(10,20), ], 3)
+```
+
+<details><summary>Check your reasoning</summary>
+
+From 10 to 20, the mean interval widens from 0.877 to 1.256 points. The individual interval changes little because residual variation dominates. The shaded regions connect pointwise intervals.
+
+</details>
+
+## 5. Check the limits of the model
+
+What should you question about each of the two rows?
+
+```{webr-r}
+edge <- data.frame(arm = "MI+PF", base10 = c(0, 25) - 10)
+round(cbind(baseline = edge$base10 + 10,
+            predict(fit, edge, interval = "prediction")), 3)
+```
+
+<details><summary>Check your reasoning</summary>
+
+At baseline zero, the lower prediction limit is −4.171. A negative depression score is impossible. At 25, the model extrapolates beyond this arm’s observed baseline range. Try 10 and 15 instead, then compare the limits.
+
+</details>
+
