@@ -1,0 +1,107 @@
+---
+title: "Section 2.2 – Multiple Linear Regression and Covariate Adjustment"
+filters:
+  - webr
+webr:
+  channel-type: post-message
+---
+
+Wait for WebR to be ready. Run all five boxes in order. Before each comparison, identify which variable changes and which stays fixed.
+
+## 1. Keep the sample fixed
+
+Why include stress when selecting the rows for the sleep-only model?
+
+```{webr-r}
+url <- paste0("https://raw.githubusercontent.com/",
+              "zhengyangzhou/moodle-webr2/main/",
+              "data/college_health_long.csv")
+d <- read.csv(url)
+b <- subset(d, month == 0)
+stopifnot(!anyDuplicated(b$participant_id))
+a <- na.omit(b[c("depression_score", "sleep_hours", "stress_score")])
+simple <- lm(depression_score ~ sleep_hours, data = a)
+nobs(simple)
+coef(simple)
+with(a, cor(sleep_hours, stress_score))
+```
+
+<details><summary>Check your reasoning</summary>
+
+All 1,000 students have complete baseline measurements. Using the same students isolates the change in model specification. The sleep slope is −1.025 points per hour. Sleep and stress are negatively correlated (r = −0.397).
+
+</details>
+
+## 2. Add stress to the model
+
+Read the two slope estimates. Which units belong to each one?
+
+```{webr-r}
+adjusted <- lm(depression_score ~ sleep_hours + stress_score,
+               data = a)
+stopifnot(identical(rownames(model.frame(simple)),
+                    rownames(model.frame(adjusted))))
+coef(summary(adjusted))
+confint(adjusted)
+```
+
+<details><summary>Check your reasoning</summary>
+
+At a fixed stress score, the estimated difference per additional hour of sleep is +0.045 depression points (95% CI −0.194 to 0.284, p = 0.712). At fixed sleep duration, one additional stress point corresponds to +0.486 depression points (95% CI 0.443 to 0.529).
+
+</details>
+
+## 3. Compare like with like
+
+Compare eight versus six hours at stress scores of 15 and 25. Why are the two differences equal?
+
+```{webr-r}
+profiles <- expand.grid(sleep_hours = c(6, 8),
+                        stress_score = c(15, 25))
+mu <- predict(adjusted, newdata = profiles)
+data.frame(profiles, fitted_mean = round(mu, 3))
+round(unname(mu[c(2, 4)] - mu[c(1, 3)]), 3)
+2 * confint(adjusted, "sleep_hours")
+```
+
+<details><summary>Check your reasoning</summary>
+
+At stress 15 the fitted means are 8.277 and 8.367. At stress 25 they are 13.134 and 13.224. Both contrasts are +0.090 points (95% CI −0.388 to 0.568). Equal slopes follow from the additive model. They are an assumption to examine, not a discovery about the population.
+
+</details>
+
+## 4. Explain the change in slope
+
+How does stress vary with sleep? Use the fitted coefficients to reconstruct the original sleep slope.
+
+```{webr-r}
+stress_fit <- lm(stress_score ~ sleep_hours, data = a)
+g <- unname(coef(stress_fit)[2])
+s <- unname(coef(adjusted)[2])
+t <- unname(coef(adjusted)[3])
+round(c(stress_per_hour = g, shared_term = t * g,
+        reconstructed = s + t * g,
+        original = unname(coef(simple)[2])), 4)
+```
+
+<details><summary>Check your reasoning</summary>
+
+Each extra hour of sleep corresponds to about 2.203 fewer stress points on average. Multiplying −2.203 by 0.486 gives about −1.070 depression points per hour. Adding the adjusted slope of +0.045 recovers −1.025. This is an algebraic identity for these fitted models, not evidence of a causal pathway.
+
+</details>
+
+## 5. Separate model fit from a single slope
+
+Can the model explain more variation even when the sleep estimate is close to zero? Which predictor does the model comparison test?
+
+```{webr-r}
+round(c(sleep_only = summary(simple)$r.squared,
+        with_stress = summary(adjusted)$r.squared), 4)
+anova(simple, adjusted)
+```
+
+<details><summary>Check your reasoning</summary>
+
+R² rises from 0.0534 to 0.3652. The nested F test evaluates adding stress after sleep (p below 0.001). The sleep row in the adjusted model answers the reverse question. These tests address different predictors.
+
+</details>
