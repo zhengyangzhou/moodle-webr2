@@ -1,0 +1,87 @@
+---
+title: "Section 1.1 – Introduction to Artificial Neural Networks"
+filters:
+  - webr
+webr:
+  channel-type: post-message
+---
+
+Run the five boxes in order. At treatment initiation, can a combination of craving and weekly drinking predict a return to heavy drinking within six months? Start with a single hypothetical profile. All weights in this lesson are illustrative.
+
+## 1. Choose inputs
+
+Which input sits below its average?
+
+```{webr-r}
+x = c(craving_score=1, baseline_drinks_week=-.5)
+x
+```
+
+<details><summary>Check your reasoning</summary>
+
+Weekly drinking is half a standard deviation below average. Try changing its sign.
+
+</details>
+
+## 2. Calculate a score
+
+Predict the sign of the score before running.
+
+```{webr-r}
+w = c(.8,.4)
+z = -.3 + sum(w*x)
+z
+```
+
+<details><summary>Check your reasoning</summary>
+
+The score is 0.3. The negative second contribution offsets some of the first.
+
+</details>
+
+## 3. Convert a score to risk
+
+Compare scores of zero and 0.3.
+
+```{webr-r}
+round(plogis(c(0,z)),3)
+```
+
+<details><summary>Check your reasoning</summary>
+
+A zero score gives 0.5 and 0.3 gives about 0.574. A score is on the log-odds scale.
+
+</details>
+
+## 4. Add a hidden unit
+
+Trace the two transformations separately.
+
+```{webr-r}
+h = tanh(z)
+p = plogis(-.6 + 1.5*h)
+round(c(hidden=h,probability=p),3)
+```
+
+<details><summary>Check your reasoning</summary>
+
+The hidden value is about 0.291 and the probability is about 0.459. Only the latter estimates event risk in this example.
+
+</details>
+
+## 5. Compare profiles
+
+Which interval changes the output score most?
+
+```{webr-r}
+a = 0:4
+eta = -.6 + 1.5*tanh(-.3 + .8*a - .2)
+round(cbind(a,eta,p=plogis(eta)),3)
+```
+
+<details><summary>Check your reasoning</summary>
+
+The first step spans the steep region. Later steps change the score less. This describes the chosen weights and cannot establish a causal effect.
+
+</details>
+
