@@ -1,0 +1,104 @@
+---
+title: "Section 4.2 – Interactions in Linear and Logistic Regression"
+filters:
+  - webr
+webr:
+  channel-type: post-message
+---
+
+Run the five boxes in order. Fit interaction models for two outcomes, calculate subgroup estimates and test the interaction on the correct scale.
+
+## 1. Test a difference in slopes
+
+What does a zero product coefficient mean?
+
+```{webr-r}
+url <- paste0("https://raw.githubusercontent.com/",
+              "zhengyangzhou/moodle-webr2/main/",
+              "data/college_health_long.csv")
+b <- subset(read.csv(url), month == 0)
+b$s5 <- (b$stress_score - 20) / 5
+b$smoke <- factor(b$smoking, 0:1, c("No", "Yes"))
+b$year1 <- factor(b$first_year, 0:1, c("No", "Yes"))
+stopifnot(nrow(b) == 1000, !anyDuplicated(b$participant_id))
+lin <- lm(depression_score ~ s5 * smoke, data = b)
+parallel <- lm(depression_score ~ s5 + smoke, data = b)
+anova(parallel, lin)
+round(confint(lin, "s5:smokeYes"), 4)
+```
+
+<details><summary>Check your reasoning</summary>
+
+The slope difference is −0.011 points per five stress points (95% CI −0.539 to 0.517, p = 0.967). The data allow a modest difference in either direction.
+
+</details>
+
+## 2. Calculate a conditional slope
+
+Why are there two weights equal to one?
+
+```{webr-r}
+L <- c(0, 1, 0, 1)
+names(coef(lin))
+est <- sum(L * coef(lin))
+se <- sqrt(drop(L %*% vcov(lin) %*% L))
+round(est + c(0, -1, 1) * qt(.975, df.residual(lin)) * se, 4)
+```
+
+<details><summary>Check your reasoning</summary>
+
+In the displayed coefficient order, positions 2 and 4 are the reference slope and slope difference. The Yes slope is 2.4081 (95% CI 1.9271 to 2.8891). Check coefficient order before reusing weights.
+
+</details>
+
+## 3. Switch to a binary outcome
+
+Is the exponentiated product the Yes group OR?
+
+```{webr-r}
+logit <- glm(binge_drinking ~ s5 * smoke, data = b,
+             family = binomial())
+round(exp(cbind(OR = coef(logit),
+                confint.default(logit)))[c(2, 4), ], 4)
+```
+
+<details><summary>Check your reasoning</summary>
+
+The No group OR is 1.2392. The ratio of ORs is 0.8317 (95% CI 0.6124 to 1.1295). Multiplying 1.2392 by 0.8317 gives the Yes group OR.
+
+</details>
+
+## 4. Estimate the second odds ratio
+
+Which group does the new s5 row describe?
+
+```{webr-r}
+b$rev <- relevel(b$smoke, ref = "Yes")
+other <- glm(binge_drinking ~ s5 * rev, data = b, family = binomial())
+round(exp(cbind(OR = coef(other), confint.default(other)))["s5", ], 4)
+all.equal(fitted(logit), fitted(other))
+```
+
+<details><summary>Check your reasoning</summary>
+
+The Yes OR is 1.0307 with 95% CI 0.7820 to 1.3584. Its interval includes one while the No interval excludes one. This alone does not establish a subgroup difference.
+
+</details>
+
+## 5. Test the product term
+
+What conclusion is supported by this likelihood-ratio test?
+
+```{webr-r}
+common <- glm(binge_drinking ~ s5 + smoke, data = b,
+              family = binomial())
+anova(common, logit, test = "LRT")
+round(deviance(common) - deviance(logit), 4)
+```
+
+<details><summary>Check your reasoning</summary>
+
+The deviance falls by 1.3884 on 1 df (p = 0.239). The comparison provides limited evidence of interaction. The confidence interval also leaves room for meaningful heterogeneity.
+
+</details>
+
