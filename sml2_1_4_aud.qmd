@@ -1,0 +1,209 @@
+---
+title: "Section 1.4 – Model Complexity, Regularization, and Overfitting"
+filters:
+  - webr
+webr:
+  channel-type: post-message
+---
+
+Run the five boxes in order. Decide how wide the network should be and how strongly to shrink its weights. Make that decision before looking at any test outcome.
+
+```{=html}
+<div style="padding:14px;background:#eef5fc"><label>Optional Part I file · synthetic_aud_learning_data.csv<br><input type="file" accept=".csv" id="audfile"></label><p id="audstatus" role="status">Practice grid selected. Choose the course CSV before running box 1 for cohort results. The file stays in this tab.</p></div>
+<script>
+document.getElementById('audfile').onchange=async function(){
+const f=this.files[0],s=document.getElementById('audstatus');
+if(!f)return;
+s.textContent='Reading file…';
+try{await globalThis.qwebrInstance;await globalThis.mainWebR.FS.writeFile('/home/web_user/synthetic_aud_learning_data.csv',new Uint8Array(await f.arrayBuffer()));s.textContent='File loaded. Run all boxes from box 1.'}catch(e){s.textContent='Reload and select the CSV after WebR is ready.'}
+}
+</script><details><summary>How the R functions work</summary><pre style="overflow:auto"><code>prepare = function(){
+  if(file.exists("synthetic_aud_learning_data.csv")){
+    d = read.csv("synthetic_aud_learning_data.csv")
+    stopifnot(nrow(d)==1200, all(d$relapse_6m %in% 0:1))
+    label = "Part I CSV"
+  } else {
+    # Arithmetic practice only: a grid with repeating binary labels
+    d = expand.grid(craving_score=1:5, baseline_drinks_week=seq(5,25,5), k=1:4)
+    d$relapse_6m = as.integer(with(d, k &lt;= 1 + (craving_score&gt;=4) + (baseline_drinks_week&gt;=20 &amp; craving_score&gt;=3)))
+    label = "Practice grid only"
+  }
+  x = as.matrix(d[c("craving_score","baseline_drinks_week")])
+  y = d$relapse_6m
+  stopifnot(is.numeric(x),length(y)==nrow(x),length(unique(y))==2)
+  take = function(i,prop) unlist(lapply(split(i,y[i]),function(j) sample(j,floor(prop*length(j)))),use.names=FALSE)
+  set.seed(2026)
+  dev = take(seq_along(y),.7)
+  tr = take(dev,.8)
+  va = setdiff(dev,tr)
+  te = setdiff(seq_along(y),dev)
+  for(j in 1:2) x[is.na(x[,j]),j] = median(x[tr,j],na.rm=TRUE)
+  z = scale(x,center=colMeans(x[tr,]),scale=apply(x[tr,],2,sd))
+  stopifnot(all(is.finite(z)))
+  cat(label," | fit, validation, test:",length(tr),length(va),length(te),"\n")
+  list(x=z,y=y,tr=tr,va=va,te=te)
+}
+loss = function(y,p) -mean(ifelse(y==1,log(pmax(p,1e-12)),log(pmax(1-p,1e-12))))
+train_net = function(d,h=3,lambda=.005,steps=350,seed=17){
+  set.seed(seed)
+  X = cbind(1,d$x[d$tr,])
+  y = d$y[d$tr]
+  W = matrix(rnorm(3*h,sd=.4),3,h)
+  V = matrix(rnorm(h+1,sd=.4),h+1,1)
+  for(i in seq_len(steps)){
+    H = tanh(X %*% W)
+    p = plogis(cbind(1,H) %*% V)
+    e = (p-y)/length(y)
+    gV = crossprod(cbind(1,H),e) + lambda*V
+    gW = crossprod(X,(e %*% t(V[-1,,drop=FALSE]))*(1-H^2)) + lambda*W
+    V = V - .3*gV
+    W = W - .3*gW
+  }
+  list(W=W,V=V)
+}
+risk = function(model,x) drop(plogis(cbind(1,tanh(cbind(1,x) %*% model$W)) %*% model$V))
+score = function(model,d,i) loss(d$y[i],risk(model,d$x[i,,drop=FALSE]))
+gridfit = function(d){
+  g = expand.grid(width=c(2,8),decay=c(0,.005,.05))
+  fits = Map(function(h,l) train_net(d,h,l),g$width,g$decay)
+  g$fit = sapply(fits,score,d=d,i=d$tr)
+  g$validation = sapply(fits,score,d=d,i=d$va)
+  list(table=g,models=fits,best=which.min(g$validation))
+}</code></pre></details>
+```
+
+```{webr-r}
+#| context: setup
+prepare = function(){
+  if(file.exists("synthetic_aud_learning_data.csv")){
+    d = read.csv("synthetic_aud_learning_data.csv")
+    stopifnot(nrow(d)==1200, all(d$relapse_6m %in% 0:1))
+    label = "Part I CSV"
+  } else {
+    # Arithmetic practice only: a grid with repeating binary labels
+    d = expand.grid(craving_score=1:5, baseline_drinks_week=seq(5,25,5), k=1:4)
+    d$relapse_6m = as.integer(with(d, k <= 1 + (craving_score>=4) + (baseline_drinks_week>=20 & craving_score>=3)))
+    label = "Practice grid only"
+  }
+  x = as.matrix(d[c("craving_score","baseline_drinks_week")])
+  y = d$relapse_6m
+  stopifnot(is.numeric(x),length(y)==nrow(x),length(unique(y))==2)
+  take = function(i,prop) unlist(lapply(split(i,y[i]),function(j) sample(j,floor(prop*length(j)))),use.names=FALSE)
+  set.seed(2026)
+  dev = take(seq_along(y),.7)
+  tr = take(dev,.8)
+  va = setdiff(dev,tr)
+  te = setdiff(seq_along(y),dev)
+  for(j in 1:2) x[is.na(x[,j]),j] = median(x[tr,j],na.rm=TRUE)
+  z = scale(x,center=colMeans(x[tr,]),scale=apply(x[tr,],2,sd))
+  stopifnot(all(is.finite(z)))
+  cat(label," | fit, validation, test:",length(tr),length(va),length(te),"\n")
+  list(x=z,y=y,tr=tr,va=va,te=te)
+}
+loss = function(y,p) -mean(ifelse(y==1,log(pmax(p,1e-12)),log(pmax(1-p,1e-12))))
+train_net = function(d,h=3,lambda=.005,steps=350,seed=17){
+  set.seed(seed)
+  X = cbind(1,d$x[d$tr,])
+  y = d$y[d$tr]
+  W = matrix(rnorm(3*h,sd=.4),3,h)
+  V = matrix(rnorm(h+1,sd=.4),h+1,1)
+  for(i in seq_len(steps)){
+    H = tanh(X %*% W)
+    p = plogis(cbind(1,H) %*% V)
+    e = (p-y)/length(y)
+    gV = crossprod(cbind(1,H),e) + lambda*V
+    gW = crossprod(X,(e %*% t(V[-1,,drop=FALSE]))*(1-H^2)) + lambda*W
+    V = V - .3*gV
+    W = W - .3*gW
+  }
+  list(W=W,V=V)
+}
+risk = function(model,x) drop(plogis(cbind(1,tanh(cbind(1,x) %*% model$W)) %*% model$V))
+score = function(model,d,i) loss(d$y[i],risk(model,d$x[i,,drop=FALSE]))
+gridfit = function(d){
+  g = expand.grid(width=c(2,8),decay=c(0,.005,.05))
+  fits = Map(function(h,l) train_net(d,h,l),g$width,g$decay)
+  g$fit = sapply(fits,score,d=d,i=d$tr)
+  g$validation = sapply(fits,score,d=d,i=d$va)
+  list(table=g,models=fits,best=which.min(g$validation))
+}
+```
+
+## 1. Set the search space
+
+Count the parameters for the two candidates.
+
+```{webr-r}
+d = prepare()
+width = c(2,8)
+data.frame(width,parameters=4*width+1)
+```
+
+<details><summary>Check your reasoning</summary>
+
+Two units use nine parameters and eight use 33. The wider network needs evidence of better validation performance.
+
+</details>
+
+## 2. Measure shrinkage
+
+Compare parameter norms at fixed width and seed.
+
+```{webr-r}
+norm_net = function(m) sqrt(sum(m$W^2)+sum(m$V^2))
+sapply(c(0,.005,.05),function(l) norm_net(train_net(d,8,l)))
+```
+
+<details><summary>Check your reasoning</summary>
+
+Inspect how the norm changes. A small norm alone cannot identify the most useful model. Strong shrinkage can suppress signal.
+
+</details>
+
+## 3. Compare six models
+
+Find the best fit and validation rows independently.
+
+```{webr-r}
+g = gridfit(d)
+tab = g$table
+round(tab,4)
+```
+
+<details><summary>Check your reasoning</summary>
+
+The lowest fitting loss and lowest validation loss may occur in different rows. Compare full precision when values round to ties.
+
+</details>
+
+## 4. Diagnose overfitting
+
+Does the widest unpenalized model have the largest gap?
+
+```{webr-r}
+gap = tab$validation-tab$fit
+data.frame(row=1:6,gap=round(gap,4))
+```
+
+<details><summary>Check your reasoning</summary>
+
+A large positive gap warrants scrutiny. A small gap with high loss in both partitions can signal underfitting.
+
+</details>
+
+## 5. Lock the candidate
+
+Compare the winner with the runner-up.
+
+```{webr-r}
+ord = order(tab$validation)
+tab[ord[1:2],]
+diff(tab$validation[ord[1:2]])
+```
+
+<details><summary>Check your reasoning</summary>
+
+A tiny margin is weak evidence of superiority. The minimum among six validation scores can be optimistic.
+
+</details>
+
