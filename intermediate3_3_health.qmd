@@ -1,0 +1,100 @@
+---
+title: "Section 3.3 – Multiple Logistic Regression and Covariate Adjustment"
+filters:
+  - webr
+webr:
+  channel-type: post-message
+---
+
+Run the five boxes in order. Compare crude and adjusted odds ratios, check the model and explain what adjustment can establish.
+
+## 1. Define the comparison
+
+Why check the sample before comparing models?
+
+```{webr-r}
+url <- paste0("https://raw.githubusercontent.com/",
+              "zhengyangzhou/moodle-webr2/main/",
+              "data/college_health_long.csv")
+b <- subset(read.csv(url), month == 0)
+b$s5 <- (b$stress_score - 20) / 5
+b$smoke <- factor(b$smoking, 0:1, c("No", "Yes"))
+b$year1 <- factor(b$first_year, 0:1, c("No", "Yes"))
+stopifnot(nrow(b) == 1000, !anyDuplicated(b$participant_id))
+v <- c("binge_drinking", "s5", "smoke", "year1")
+stopifnot(all(complete.cases(b[v])))
+table(b$smoke, b$binge_drinking)
+crude <- glm(binge_drinking ~ s5, data = b, family = binomial())
+round(exp(coef(crude)["s5"]), 4)
+```
+
+<details><summary>Check your reasoning</summary>
+
+All 1,000 students contribute to both models. The crude OR is 1.2166. Changing the sample between fits could change the estimate even without adjustment.
+
+</details>
+
+## 2. Read the adjusted estimates
+
+Which predictors are held fixed for smokeYes?
+
+```{webr-r}
+adj <- glm(binge_drinking ~ s5 + smoke + year1,
+           data = b, family = binomial())
+round(exp(cbind(OR = coef(adj), confint.default(adj)))[-1, ], 4)
+```
+
+<details><summary>Check your reasoning</summary>
+
+The stress OR is 1.199 (95% CI 1.064 to 1.351). At equal stress and first-year status, students reporting smoking had 2.87 times the odds of reporting binge drinking compared with those reporting no smoking.
+
+</details>
+
+## 3. Separate adjustment from confounding
+
+Does a small change establish absence of confounding?
+
+```{webr-r}
+round(c(crude = exp(coef(crude)[["s5"]]),
+        adjusted = exp(coef(adj)[["s5"]])), 4)
+```
+
+<details><summary>Check your reasoning</summary>
+
+The OR moves from 1.2166 to 1.1987. This is a small change for this comparison. Its size alone cannot identify confounders or rule out unmeasured differences.
+
+</details>
+
+## 4. Test the added terms together
+
+What does the two-degree-of-freedom test address?
+
+```{webr-r}
+anova(crude, adj, test = "LRT")
+round(deviance(crude) - deviance(adj), 3)
+```
+
+<details><summary>Check your reasoning</summary>
+
+The deviance falls by 37.125 on 2 df (p below 0.001). The added terms jointly improve fit. The first-year OR is 0.981 (95% CI 0.742 to 1.296), so the joint result need not apply to each term.
+
+</details>
+
+## 5. Check the assumptions
+
+What pattern could this extra term detect?
+
+```{webr-r}
+adj$converged
+round(range(fitted(adj)), 4)
+xtabs(~ smoke + year1 + binge_drinking, b)
+bend <- update(adj, . ~ . + I(s5^2))
+round(deviance(adj) - deviance(bend), 4)
+```
+
+<details><summary>Check your reasoning</summary>
+
+The fit converged, fitted probabilities range from 0.1996 to 0.7143, and adding curvature reduces deviance by only 0.0138 on 1 df. This gives little evidence for a quadratic term. Other departures remain possible.
+
+</details>
+
