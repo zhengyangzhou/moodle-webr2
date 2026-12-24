@@ -1,0 +1,117 @@
+---
+title: "Section 3.2 – Odds Ratios and Confidence Intervals"
+filters:
+  - webr
+webr:
+  channel-type: post-message
+---
+
+Run the five boxes in order. For each odds ratio, name the event and the two groups or scores being compared.
+
+## 1. Recover the stress slope
+
+Which coefficient compares two students whose stress scores differ by one point?
+
+```{webr-r}
+url <- paste0("https://raw.githubusercontent.com/",
+              "zhengyangzhou/moodle-webr2/main/",
+              "data/college_health_long.csv")
+d <- read.csv(url)
+b <- subset(d, month == 0)
+stopifnot(nrow(b) == 1000, !anyDuplicated(b$participant_id),
+          all(b$binge_drinking %in% 0:1), !anyNA(b$stress_score))
+b$stress20 <- b$stress_score - 20
+fit <- glm(binge_drinking ~ stress20, data = b, family = binomial())
+beta <- unname(coef(fit)["stress20"])
+se <- sqrt(unname(vcov(fit)["stress20", "stress20"]))
+round(c(slope = beta, SE = se, OR = exp(beta)), 6)
+```
+
+<details><summary>Check your reasoning</summary>
+
+The slope is 0.039217 on the log-odds scale. Exponentiating gives 1.040, about 4% higher odds per additional stress point. Exponentiating the intercept gives the odds at stress 20.
+
+</details>
+
+## 2. Build a 95% Wald interval
+
+Which null value belongs to each scale?
+
+```{webr-r}
+limits <- beta + c(-1, 1) * qnorm(0.975) * se
+log_row <- c(estimate = beta, lower = limits[1], upper = limits[2])
+round(rbind(log_OR = log_row, OR = exp(log_row)), 5)
+round(exp(confint.default(fit, "stress20")), 5)
+```
+
+<details><summary>Check your reasoning</summary>
+
+Zero on the log scale becomes one on the odds ratio scale. Both methods give the same Wald limits, 1.0160 to 1.0645. Carry the full precision forward.
+
+</details>
+
+## 3. Choose the size of the comparison
+
+What changes when you compare stress 25 with 20 instead of 21 with 20?
+
+```{webr-r}
+steps <- c(1, 5, 10)
+results <- t(sapply(steps, function(k) exp(k * log_row)))
+round(cbind(points = steps, results), 4)
+p <- predict(fit, data.frame(stress20 = c(0, 5)), type = "response")
+odds <- p / (1 - p)
+round(c(OR = unname(odds[2]/odds[1]),
+        percentage_points = 100 * diff(unname(p))), 4)
+```
+
+<details><summary>Check your reasoning</summary>
+
+The five-point OR is 1.2166. That is 21.7% higher odds. At scores 20 and 25 the fitted probabilities differ by about 4.74 percentage points. Try changing the scores to 10 and 15.
+
+</details>
+
+## 4. Check a categorical comparison against the counts
+
+With no smoking as the reference, which odds go in the numerator?
+
+```{webr-r}
+b$smoke <- factor(b$smoking, levels = c(0, 1), labels = c("No", "Yes"))
+tab <- with(b, table(smoke, binge_drinking))
+tab
+group_odds <- tab[, "1"] / tab[, "0"]
+round(group_odds["Yes"] / group_odds["No"], 4)
+sm <- glm(binge_drinking ~ smoke, data = b, family = binomial())
+or_ci <- function(model) {
+  exp(cbind(OR = coef(model), confint.default(model)))[2, ]
+}
+round(or_ci(sm), 4)
+round(prop.table(tab, 1)[, "1"], 4)
+```
+
+<details><summary>Check your reasoning</summary>
+
+The unadjusted OR is (100/67)/(281/552) = 2.932. The observed proportions are 59.9% and 33.7%. Their ratio is about 1.78. The two ratios answer different questions.
+
+</details>
+
+## 5. Reverse the reference and assess uncertainty
+
+Which interval includes one? Does changing the reference change the evidence?
+
+```{webr-r}
+b$rev_smoke <- relevel(b$smoke, ref = "Yes")
+rev_fit <- glm(binge_drinking ~ rev_smoke, data = b, family = binomial())
+year_fit <- glm(binge_drinking ~ factor(first_year),
+                data = b, family = binomial())
+round(rbind(yes_vs_no = or_ci(sm),
+            no_vs_yes = or_ci(rev_fit),
+            first_year_vs_other = or_ci(year_fit)), 4)
+all.equal(fitted(sm), fitted(rev_fit))
+```
+
+<details><summary>Check your reasoning</summary>
+
+Reversal gives 0.3411 with limits 0.2425 and 0.4797. Fitted probabilities stay the same. The separate first-year comparison has limits 0.7646 and 1.3142. The data are compatible with both lower and higher odds.
+
+</details>
+
