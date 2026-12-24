@@ -1,0 +1,120 @@
+---
+title: "Section 2.4 – Model Assumptions and Regression Diagnostics"
+filters:
+  - webr
+webr:
+  channel-type: post-message
+---
+
+Run all five boxes in order. Predict what each check can tell you, then compare your interpretation with the notes below each box.
+
+## 1. Rebuild the model
+
+Why are there 1,000 residuals when the file contains 2,000 records?
+
+```{webr-r}
+url <- paste0("https://raw.githubusercontent.com/",
+              "zhengyangzhou/moodle-webr2/main/",
+              "data/college_health_long.csv")
+d <- read.csv(url)
+b <- subset(d, month == 0, c(participant_id, depression_score))
+names(b)[2] <- "baseline"
+a <- merge(subset(d, month == 6), b, by = "participant_id")
+stopifnot(nrow(a) == 1000, !anyDuplicated(a$participant_id))
+a$arm <- relevel(factor(a$treatment), ref = "Ctrl")
+a$base10 <- a$baseline - 10
+fit <- lm(depression_score ~ arm + base10, data = a)
+e <- resid(fit)
+mu <- fitted(fit)
+c(n = nobs(fit), sigma = sigma(fit), coef(fit)["armMI+PF"])
+round(data.frame(observed = a$depression_score,
+                 fitted = mu, residual = e)[a$participant_id == 744, ], 2)
+```
+
+<details><summary>Check your reasoning</summary>
+
+Each student contributes one follow-up outcome. Student 744 scored 27 against a fitted 17.96. The positive residual of 9.04 means the model underpredicted this score.
+
+</details>
+
+## 2. Check the mean structure
+
+Look for a sustained bend around zero. Could the overall pattern hide different baseline slopes?
+
+```{webr-r}
+plot(mu, e, pch = 16, col = "#14587955",
+     xlab = "Fitted six-month score", ylab = "Residual")
+abline(h = 0, lty = 2)
+lines(lowess(mu, e), col = "#B64018", lwd = 3)
+slopes <- sapply(split(a, a$arm), function(g)
+  unname(coef(lm(depression_score ~ base10, data = g))[2]))
+round(slopes, 3)
+```
+
+<details><summary>Check your reasoning</summary>
+
+The smooth stays fairly close to zero across much of the plot. The estimated slopes range from 0.494 to 0.617. Sampling variation can produce different slopes. To investigate further, compare the additive model with one containing arm × baseline.
+
+</details>
+
+## 3. Inspect the spread
+
+Does the vertical spread increase steadily? Which group has the smallest residual standard deviation?
+
+```{webr-r}
+z <- rstandard(fit)
+u <- sqrt(abs(z))
+plot(mu, u, pch = 16, col = "#14587955",
+     xlab = "Fitted six-month score",
+     ylab = "Square root of absolute standardized residual")
+lines(lowess(mu, u), col = "#B64018", lwd = 3)
+round(tapply(e, a$arm, sd), 3)
+```
+
+<details><summary>Check your reasoning</summary>
+
+PF has the smallest residual SD (3.238), compared with 3.658 for Ctrl. Look for a persistent trend in the smooth. Similar group SDs alone cannot establish constant variance across fitted values.
+
+</details>
+
+## 4. Read a normal Q–Q plot
+
+Compare the middle and both tails. Does the largest absolute standardized residual belong to student 744?
+
+```{webr-r}
+qqnorm(z, pch = 16, col = "#14587988",
+       main = "Normal Q-Q plot of standardized residuals")
+qqline(z, col = "#B64018", lwd = 3)
+round(quantile(z, c(.01, .99)), 3)
+a$participant_id[which.max(abs(z))]
+```
+
+<details><summary>Check your reasoning</summary>
+
+The middle follows the line more closely than parts of the tails. The 1st and 99th percentiles are −2.176 and 2.439. Student 384 has the largest absolute standardized residual. Now check whether that case also has the largest influence.
+
+</details>
+
+## 5. Investigate influence
+
+How much does the MI+PF versus Ctrl estimate move when you temporarily omit the case with the largest Cook’s distance?
+
+```{webr-r}
+D <- cooks.distance(fit)
+i <- which.max(D)
+plot(D, type = "h", col = "#145879", xlab = "Row",
+     ylab = "Cook's distance")
+abline(h = 4/nobs(fit), lty = 2, col = "#B64018")
+round(c(id = a$participant_id[i], leverage = hatvalues(fit)[i],
+        Cook = D[i], flagged = sum(D > 4/nobs(fit))), 5)
+check <- update(fit, data = a[-i, ])
+round(c(full = unname(coef(fit)["armMI+PF"]),
+        sensitivity = unname(coef(check)["armMI+PF"])), 4)
+```
+
+<details><summary>Check your reasoning</summary>
+
+Student 744 has the largest Cook’s distance (0.01890). The estimate moves from −1.8784 to −1.8364, about 0.04 points. Keep valid records. As a challenge, replace which.max(D) with which.max(abs(z)) and compare the results.
+
+</details>
+
