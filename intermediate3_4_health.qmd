@@ -1,0 +1,107 @@
+---
+title: "Section 3.4 – Predicted Probabilities and Interpretation"
+filters:
+  - webr
+webr:
+  channel-type: post-message
+---
+
+Run the five boxes in order. Translate an adjusted logistic model into profile-specific probabilities, confidence intervals and population averages.
+
+## 1. Specify the target population
+
+What does s5 = 0 mean?
+
+```{webr-r}
+url <- paste0("https://raw.githubusercontent.com/",
+              "zhengyangzhou/moodle-webr2/main/",
+              "data/college_health_long.csv")
+b <- subset(read.csv(url), month == 0)
+b$s5 <- (b$stress_score - 20) / 5
+b$smoke <- factor(b$smoking, 0:1, c("No", "Yes"))
+b$year1 <- factor(b$first_year, 0:1, c("No", "Yes"))
+stopifnot(nrow(b) == 1000, !anyDuplicated(b$participant_id))
+adj <- glm(binge_drinking ~ s5 + smoke + year1,
+           data = b, family = binomial())
+profiles <- data.frame(s5 = c(0, 1), smoke = "No", year1 = "No")
+round(predict(adj, profiles, type = "response"), 4)
+```
+
+<details><summary>Check your reasoning</summary>
+
+The two rows correspond to stress 20 and 25. Their probabilities are 0.3443 and 0.3863. These estimates describe a specific profile.
+
+</details>
+
+## 2. Calculate an absolute difference
+
+Which calculation reproduces the adjusted OR?
+
+```{webr-r}
+p <- unname(predict(adj, profiles, type = "response"))
+o <- p / (1 - p)
+round(c(points = 100 * diff(p), prevalence_ratio = p[2]/p[1],
+        odds_ratio = o[2]/o[1]), 4)
+```
+
+<details><summary>Check your reasoning</summary>
+
+The increase is about 4.2 percentage points, or about four more reports per 100 comparable students. The prevalence ratio is about 1.12 and the OR is 1.20.
+
+</details>
+
+## 3. Quantify uncertainty
+
+Which interval applies at stress 20?
+
+```{webr-r}
+lp <- predict(adj, profiles, type = "link", se.fit = TRUE)
+margin <- qnorm(.975) * lp$se.fit
+round(plogis(cbind(fit = lp$fit, low = lp$fit - margin,
+                   high = lp$fit + margin)), 4)
+```
+
+<details><summary>Check your reasoning</summary>
+
+At stress 20 the interval is 30.6% to 38.4%. At 25 it is 33.5% to 44.0%. Both estimates use the same coefficients. A CI for their difference must account for covariance. Subtracting separate endpoints is inappropriate.
+
+</details>
+
+## 4. Hold the odds ratio fixed
+
+Does an equal OR require equal percentage-point changes?
+
+```{webr-r}
+new <- expand.grid(s5 = c(-1, 1), smoke = c("No", "Yes"),
+                   year1 = "No", stringsAsFactors = FALSE)
+pp <- predict(adj, new, type = "response")
+round(cbind(new, probability = pp)$probability, 4)
+round(tapply(pp, new$smoke, function(x) 100 * diff(x)), 3)
+```
+
+<details><summary>Check your reasoning</summary>
+
+The changes are about 8.17 points for No and 8.68 for Yes. Small differences on this scale can arise even when the stress OR is identical. This distinction will matter in Section 4.
+
+</details>
+
+## 5. Average over the observed sample
+
+Why retain the same covariate mix at both scores?
+
+```{webr-r}
+average_at <- function(score) {
+  temp <- b
+  temp$s5 <- (score - 20)/5
+  mean(predict(adj, temp, type = "response"))
+}
+avg <- sapply(c(20, 25), average_at)
+round(c(avg, 100 * diff(avg)), 4)
+```
+
+<details><summary>Check your reasoning</summary>
+
+The averages are 38.57% and 42.77%, a difference of about 4.20 percentage points. A different mix of students could yield other standardized probabilities.
+
+</details>
+
