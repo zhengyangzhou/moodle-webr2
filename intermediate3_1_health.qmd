@@ -1,0 +1,117 @@
+---
+title: "Section 3.1 – Introduction to Logistic Regression"
+filters:
+  - webr
+webr:
+  channel-type: post-message
+---
+
+Run the five boxes in order. Track which quantity each command returns and which students it describes.
+
+## 1. Identify the event
+
+What does averaging a zero–one outcome tell you?
+
+```{webr-r}
+url <- paste0("https://raw.githubusercontent.com/",
+              "zhengyangzhou/moodle-webr2/main/",
+              "data/college_health_long.csv")
+d <- read.csv(url)
+b <- subset(d, month == 0)
+stopifnot(nrow(b) == 1000, !anyDuplicated(b$participant_id),
+          all(b$binge_drinking %in% 0:1), !anyNA(b$stress_score))
+table(b$binge_drinking)
+p <- mean(b$binge_drinking)
+p
+range(b$stress_score)
+```
+
+<details><summary>Check your reasoning</summary>
+
+At baseline, 381 of 1,000 students reported binge drinking. Each yes contributes one to the sum, so the mean is the observed proportion, 0.381. Stress scores span 0 to 34.
+
+</details>
+
+## 2. Move between scales
+
+Why can log-odds be negative when the probability is positive?
+
+```{webr-r}
+odds <- p / (1 - p)
+eta <- log(odds)
+round(c(probability = p, odds = odds, log_odds = eta,
+        inverse = plogis(eta)), 4)
+round(qlogis(c(0.25, 0.50, 0.75)), 4)
+```
+
+<details><summary>Check your reasoning</summary>
+
+The odds are below 1 because fewer than half reported the event. Their natural logarithm is negative. At probability 0.50 the odds equal 1 and log-odds equal zero.
+
+</details>
+
+## 3. Fit a logistic regression
+
+What stress score does the intercept describe?
+
+```{webr-r}
+b$stress20 <- b$stress_score - 20
+fit <- glm(binge_drinking ~ stress20, data = b,
+           family = binomial(link = "logit"))
+round(coef(summary(fit)), 6)
+nobs(fit)
+```
+
+<details><summary>Check your reasoning</summary>
+
+At stress 20, the fitted log-odds are −0.4633. Each additional stress point corresponds to 0.0392 higher fitted log-odds. This coefficient is on the logit scale.
+
+</details>
+
+## 4. Translate the model output
+
+Which column can you report as a percentage after multiplying by 100?
+
+```{webr-r}
+scores <- c(15, 20, 25)
+profiles <- data.frame(stress20 = scores - 20)
+lp <- predict(fit, profiles, type = "link")
+prob <- predict(fit, profiles, type = "response")
+round(cbind(stress = scores, log_odds = lp,
+            odds = exp(lp), probability = prob), 4)
+all.equal(plogis(lp), prob)
+```
+
+<details><summary>Check your reasoning</summary>
+
+The probability column gives 34.1%, 38.6% and 43.4%. The check returns TRUE. Try scores of 10, 20 and 30 and inspect the spacing on both scales.
+
+</details>
+
+## 5. Compare fitted and observed proportions
+
+Should the fitted curve pass through every observed proportion?
+
+```{webr-r}
+g <- aggregate(binge_drinking ~ stress_score, b, mean)
+n <- as.numeric(table(b$stress_score))
+grid <- 0:34
+curve_p <- predict(fit, data.frame(stress20 = grid - 20),
+                   type = "response")
+plot(g$stress_score, g$binge_drinking, ylim = c(0, 1),
+     pch = 21, bg = "#9BD7CC", col = "#17665C",
+     cex = 0.6 + sqrt(n)/5, xlab = "Baseline stress score",
+     ylab = "Proportion reporting binge drinking")
+lines(grid, curve_p, col = "#AD3C15", lwd = 3)
+at20 <- subset(b, stress_score == 20)
+round(c(students = nrow(at20), events = sum(at20$binge_drinking),
+        observed = mean(at20$binge_drinking),
+        fitted = curve_p[grid == 20]), 4)
+```
+
+<details><summary>Check your reasoning</summary>
+
+Larger circles represent more students. At stress 20, 33 of 74 students reported the event (44.6%). The model uses all 1,000 students to estimate 38.6% at that score. Sampling variation and the assumed shape of the model both matter.
+
+</details>
+
